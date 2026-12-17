@@ -1,10 +1,10 @@
 @echo off
 setlocal
-rem Uzycie:  build.bat 4.1.3
+rem Uzycie:  build.bat 4.1.4
 rem Wymaga: Python 3.10+ i Inno Setup 6 (https://jrsoftware.org/isinfo.php).
 rem         Nuitka instaluje sie automatycznie; ikona aplikacji jest w assets.
 set VER=%~1
-if "%VER%"=="" set VER=4.1.3
+if "%VER%"=="" set VER=4.1.4
 set PUBLISHER=rickulinio
 
 where py >nul 2>&1 && (set PY=py) || (set PY=python)
@@ -28,10 +28,10 @@ goto :err
 
 :inno_found
 
-echo === [1/3] Wersja %VER% ===
+echo === [1/4] Wersja %VER% ===
 %PY% stamp_version.py %VER% || goto :err
 
-echo === [2/3] Kompilacja (Nuitka -^> natywny kod, bez .py w paczce) ===
+echo === [2/4] Kompilacja FastClicker ===
 if exist build rmdir /s /q build
 %PY% -m nuitka --version >nul 2>&1
 if errorlevel 1 (
@@ -62,10 +62,26 @@ if defined CODE_SIGN_PFX if defined CODE_SIGN_PASSWORD if exist "%CODE_SIGN_PFX%
   )
 )
 
-echo === [3/3] Instalator (Inno Setup) ===
+echo === [3/4] Silnik instalacyjny (Inno Setup) ===
+if not exist build\setup-engine mkdir build\setup-engine
 "%ISCC%" /DMyAppVersion=%VER% installer.iss || goto :err
 
-rem Podpisz tez sam instalator, jesli certyfikat jest skonfigurowany.
+echo === [4/4] Wlasny interfejs instalatora ===
+if not exist dist mkdir dist
+%PY% -m nuitka --onefile --assume-yes-for-downloads ^
+  --enable-plugin=tk-inter --windows-console-mode=disable ^
+  --windows-icon-from-ico=assets\fastclicker.ico ^
+  --include-data-file=build\setup-engine\FastClicker-Engine-%VER%.exe=FastClicker-Engine.exe ^
+  --include-data-file=LICENSE.txt=LICENSE.txt ^
+  --include-data-file=assets\fastclicker.ico=fastclicker.ico ^
+  --output-dir=dist ^
+  --output-filename=FastClicker-Setup-%VER%.exe ^
+  --company-name="%PUBLISHER%" --product-name=FastClickerSetup ^
+  --file-description="FastClicker Setup" --copyright="(c) 2026 %PUBLISHER%" ^
+  --file-version=%VER%.0 --product-version=%VER%.0 ^
+  SetupLauncher.py || goto :err
+
+rem Podpisz wlasny instalator, jesli certyfikat jest skonfigurowany.
 if defined CODE_SIGN_PFX if defined CODE_SIGN_PASSWORD if defined SIGNTOOL (
   "%SIGNTOOL%" sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 ^
     /f "%CODE_SIGN_PFX%" /p "%CODE_SIGN_PASSWORD%" ^

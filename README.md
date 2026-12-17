@@ -20,7 +20,7 @@ git push origin v4.1.4
 ```
 GitHub Actions (`.github/workflows/release.yml`) zbuduje instalator i opublikuje go jako jedyny załącznik wydania. GitHub udostępnia jego SHA-256. Przy następnym uruchomieniu **każda starsza wersja** pokaże okno „Wymagana aktualizacja”: pobierze instalator, sprawdzi sumę kontrolną, zainstaluje po cichu i sama się uruchomi.
 
-Instalator ma własną grafikę FastClicker i oferuje angielski, polski, francuski, hiszpański oraz rosyjski. Domyślnie zaznaczony jest angielski.
+Instalator ma własne okno w stylu FastClicker, automatycznie sprawdza aktualizacje i pokazuje opcję odinstalowania, jeśli program jest już obecny. Obsługuje angielski, polski, francuski, hiszpański oraz rosyjski; domyślnym językiem jest angielski.
 
 Lokalne budowanie wymaga Python 3.10+ i Inno Setup 6. Nuitka doinstaluje się automatycznie.
 Jeśli potrzebujesz tylko zainstalować aplikację, pobierz plik `.exe` z sekcji Assets wydania — nie uruchamiaj `build.bat`.

@@ -1,6 +1,6 @@
 ﻿; Instalator FastClicker (Inno Setup 6.3+)  -  budowa: build.bat
 #ifndef MyAppVersion
-  #define MyAppVersion "4.1.3"
+  #define MyAppVersion "4.1.4"
 #endif
 #define MyAppName "FastClicker"
 #define MyAppExe "FastClicker.exe"
@@ -24,8 +24,8 @@ PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=LICENSE.txt
-OutputDir=dist
-OutputBaseFilename=FastClicker-Setup-{#MyAppVersion}
+OutputDir=build\setup-engine
+OutputBaseFilename=FastClicker-Engine-{#MyAppVersion}
 SetupIconFile=assets\fastclicker.ico
 WizardImageFile=assets\wizard.bmp
 WizardSmallImageFile=assets\wizard-small.bmp

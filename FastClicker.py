@@ -216,7 +216,7 @@ def valid_trigger(vk):
 
 
 # ------------------------------------------------------------ Aktualizacje ---
-APP_VERSION = "4.1.0"  # build.bat / GitHub Actions podmieniaja to wg tagu
+APP_VERSION = "4.1.4"  # build.bat / GitHub Actions podmieniaja to wg tagu
 GITHUB_REPO = "rickulinio/FastClicker"
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -862,6 +862,54 @@ class App:
         except tk.TclError:
             pass
 
+    def prepare_icon_transition(self, old_key, new_key):
+        try:
+            cache = getattr(self, "_icon_pixels", {})
+            images = []
+            for key in (old_key, new_key):
+                if key not in cache:
+                    image = tk.PhotoImage(data=ICONS[key])
+                    width, height = image.width(), image.height()
+                    pixels = tuple(
+                        tuple(image.get(x, y) for x in range(width))
+                        for y in range(height))
+                    transparent = tuple(
+                        (x, y) for y in range(height) for x in range(width)
+                        if image.transparency_get(x, y))
+                    cache[key] = (width, height, pixels, transparent)
+                images.append(cache[key])
+            self._icon_pixels = cache
+            self._icon_transition = images
+        except tk.TclError:
+            self._icon_transition = None
+
+    def animate_icon(self, progress):
+        if not getattr(self, "_icon_transition", None):
+            return
+        (width, height, source, source_transparent), (
+            _target_width, _target_height, target, target_transparent
+        ) = self._icon_transition
+        rows = []
+        for y in range(height):
+            row = []
+            for x in range(width):
+                a, b = source[y][x], target[y][x]
+                row.append("#%02x%02x%02x" % tuple(
+                    round(start + (end - start) * progress)
+                    for start, end in zip(a, b)))
+            rows.append("{" + " ".join(row) + "}")
+        try:
+            image = tk.PhotoImage(width=width, height=height)
+            image.put(" ".join(rows))
+            transparent = (source_transparent if progress < 1.0
+                           else target_transparent)
+            for x, y in transparent:
+                image.transparency_set(x, y, True)
+            self._icon = image
+            self.root.iconphoto(True, image)
+        except tk.TclError:
+            self._icon_transition = None
+
     def dark_titlebar(self):
         try:
             self.root.update()
@@ -1339,9 +1387,11 @@ class App:
         self.theme_eff = new_eff
         if new_eff == old_eff or THEME_ANIM_MS <= 0:
             apply_theme(new_eff)
+            self.apply_icon()
             self.refresh_theme_previews()
             self.dark_titlebar()
             return
+        self.prepare_icon_transition(old_eff, new_eff)
         pairs = {THEMES[old_eff][k].lower(): THEMES[new_eff][k].lower()
                  for k in self._THEME_KEYS}
         self._theme_pairs = pairs
@@ -1373,6 +1423,7 @@ class App:
                 cv.itemconfigure(item, **{opt: mix(a, b)})
             except tk.TclError:
                 pass
+        self.animate_icon(e)
         if not self._anim_bar and t >= 0.5:  # pasek tytulu: w polowie
             self._anim_bar = True
             self.set_titlebar(self.hwnd)
@@ -1381,7 +1432,9 @@ class App:
             return
         self._anim_job = None
         self._anim_widgets = self._anim_items = []
+        self._icon_transition = None
         apply_theme(self.theme_eff)
+        self.apply_icon()
         self.refresh_theme_previews()
         self.refresh_live_theme()
         self.dark_titlebar()
