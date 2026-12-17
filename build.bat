@@ -14,6 +14,11 @@ echo === [1/3] Wersja %VER% ===
 
 echo === [2/3] Kompilacja (Nuitka -^> natywny kod, bez .py w paczce) ===
 if exist build rmdir /s /q build
+%PY% -m nuitka --version >nul 2>&1
+if errorlevel 1 (
+  echo Brak Nuitka. Instaluje wymagane pakiety...
+  %PY% -m pip install nuitka ordered-set zstandard || goto :err
+)
 set ICON_ARG=
 if exist ikona.ico set "ICON_ARG=--windows-icon-from-ico=ikona.ico"
 %PY% -m nuitka --standalone --assume-yes-for-downloads ^

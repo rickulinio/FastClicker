@@ -2,6 +2,10 @@
 
 Darmowy autoclicker dla Windows. Instalator, automatyczne (wymuszone) aktualizacje z GitHub Releases i płynna zmiana motywu.
 
+## Pobranie instalatora
+Otwórz [Najnowsze wydanie](https://github.com/rickulinio/FastClicker/releases/latest), rozwiń sekcję **Assets** i pobierz `FastClicker-Setup-...exe`.
+Nie klikaj **Code → Download ZIP** ani plików **Source code** — to kod projektu, nie instalator. GitHub zawsze dodaje te archiwa źródeł automatycznie; właściwym plikiem do instalacji jest `.exe` z sekcji Assets.
+
 ## Jednorazowa konfiguracja
 1. Utwórz **publiczne** repozytorium na GitHub i wgraj tu wszystkie pliki (opcjonalnie dodaj `ikona.ico`).
 2. Podmień `TWOJ_LOGIN/FastClicker` w: `FastClicker.py` (`GITHUB_REPO`), `installer.iss` (`MyURL`), `LICENSE.txt`.
