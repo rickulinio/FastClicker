@@ -25,7 +25,9 @@ DisableProgramGroupPage=yes
 LicenseFile=LICENSE.txt
 OutputDir=dist
 OutputBaseFilename=FastClicker-Setup-{#MyAppVersion}
+#ifexist "ikona.ico"
 SetupIconFile=ikona.ico
+#endif
 UninstallDisplayIcon={app}\{#MyAppExe}
 Compression=lzma2/max
 SolidCompression=yes

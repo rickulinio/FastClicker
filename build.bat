@@ -9,28 +9,27 @@ set PUBLISHER=TWOJE IMIE LUB NICK
 
 where py >nul 2>&1 && (set PY=py) || (set PY=python)
 
-echo === [1/4] Wersja %VER% ===
+echo === [1/3] Wersja %VER% ===
 %PY% stamp_version.py %VER% || goto :err
 
-echo === [2/4] Kompilacja (Nuitka -^> natywny kod, bez .py w paczce) ===
+echo === [2/3] Kompilacja (Nuitka -^> natywny kod, bez .py w paczce) ===
 if exist build rmdir /s /q build
+set ICON_ARG=
+if exist ikona.ico set "ICON_ARG=--windows-icon-from-ico=ikona.ico"
 %PY% -m nuitka --standalone --assume-yes-for-downloads ^
-  --enable-plugin=tk-inter --windows-console-mode=disable ^
-  --windows-icon-from-ico=ikona.ico --output-dir=build ^
+  --enable-plugin=tk-inter --windows-console-mode=disable %ICON_ARG% ^
+  --output-dir=build ^
   --output-filename=FastClicker.exe ^
   --company-name="%PUBLISHER%" --product-name=FastClicker ^
   --file-description="FastClicker" --copyright="(c) 2026 %PUBLISHER%" ^
   --file-version=%VER%.0 --product-version=%VER%.0 ^
   FastClicker.py || goto :err
 
-echo === [3/4] Instalator (Inno Setup) ===
+echo === [3/3] Instalator (Inno Setup) ===
 set ISCC=iscc
 where iscc >nul 2>&1 || set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 where iscc >nul 2>&1 || if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 "%ISCC%" /DMyAppVersion=%VER% installer.iss || goto :err
-
-echo === [4/4] Suma SHA-256 ===
-powershell -NoProfile -Command "$f='dist\FastClicker-Setup-%VER%.exe'; ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path $f -Leaf)) | Set-Content ($f + '.sha256') -Encoding ascii" || goto :err
 
 echo.
 echo GOTOWE: dist\FastClicker-Setup-%VER%.exe

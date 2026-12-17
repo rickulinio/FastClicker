@@ -217,7 +217,7 @@ def valid_trigger(vk):
 
 # ------------------------------------------------------------ Aktualizacje ---
 APP_VERSION = "4.1.0"  # build.bat / GitHub Actions podmieniaja to wg tagu
-GITHUB_REPO = "TWOJ_LOGIN/FastClicker"  # <-- ZMIEN na swoje repozytorium
+GITHUB_REPO = "rickulinio/FastClicker"
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DOWNLOAD_PREFIX = f"{REPO_URL}/releases/download/"
@@ -1121,6 +1121,7 @@ class App:
                 cv.create_oval(*box, fill="#ffffff", outline="#9aa0b4")
                 cv.create_oval(S(9), S(9), S(15), S(15),
                                fill=THEMES[key]["ACCENT"], outline="")
+            cv._theme_key = key
             cv._noanim = True  # kolka podgladu motywow nie sa animowane
             cv.pack(side="left", padx=S(1))
             cv.bind("<Button-1>", lambda _e, k=key: self.set_theme(k))
@@ -1151,7 +1152,7 @@ class App:
         self.tabs[key].tkraise()
 
     def rebuild(self):
-        """Przebudowuje interfejs (zmiana motywu, ukladu, profilu)."""
+        """Przebudowuje interfejs (zmiana ukladu lub profilu)."""
         for job in (self.countdown_job, self.pick_job):
             if job is not None:
                 self.root.after_cancel(job)
@@ -1165,6 +1166,44 @@ class App:
         self.refresh_cfg()
         self.update_hint()
         self.dark_titlebar()
+
+    def refresh_theme_previews(self, w=None):
+        w = self.root if w is None else w
+        if isinstance(w, tk.Canvas) and hasattr(w, "_theme_key"):
+            key = w._theme_key
+            w.delete("all")
+            S = self.S
+            if key == self.theme:
+                w.create_oval(S(1), S(1), S(23), S(23),
+                              outline=TEXT, width=2)
+            box = (S(5), S(5), S(19), S(19))
+            if key == "auto":
+                w.create_arc(*box, start=90, extent=180, fill="#1e222d",
+                             outline="")
+                w.create_arc(*box, start=270, extent=180, fill="#f3f4f8",
+                             outline="")
+            elif THEMES[key]["dark"]:
+                w.create_oval(*box, fill=THEMES[key]["ACCENT"], outline="")
+            else:
+                w.create_oval(*box, fill="#ffffff", outline="#9aa0b4")
+                w.create_oval(S(9), S(9), S(15), S(15),
+                              fill=THEMES[key]["ACCENT"], outline="")
+        for child in w.winfo_children():
+            self.refresh_theme_previews(child)
+
+    def refresh_live_theme(self, w=None):
+        w = self.root if w is None else w
+        pairs = getattr(self, "_theme_pairs", {})
+
+        if isinstance(w, FlatButton):
+            base = pairs.get(str(w.base).lower(), w.base)
+            hover = pairs.get(str(w.hover).lower(), w.hover)
+            w.recolor(base, hover)
+        elif isinstance(w, Segmented):
+            w.set(w.value, False)
+
+        for child in w.winfo_children():
+            self.refresh_live_theme(child)
 
     # ------------------------------------------------------ ustawienia ---
     def refresh_cfg(self, *_):
@@ -1300,10 +1339,12 @@ class App:
         self.theme_eff = new_eff
         if new_eff == old_eff or THEME_ANIM_MS <= 0:
             apply_theme(new_eff)
-            self.rebuild()
+            self.refresh_theme_previews()
+            self.dark_titlebar()
             return
         pairs = {THEMES[old_eff][k].lower(): THEMES[new_eff][k].lower()
                  for k in self._THEME_KEYS}
+        self._theme_pairs = pairs
         self._anim_widgets, self._anim_items = [], []
         try:
             self._collect_anim(self.root, pairs, self._anim_widgets,
@@ -1341,7 +1382,9 @@ class App:
         self._anim_job = None
         self._anim_widgets = self._anim_items = []
         apply_theme(self.theme_eff)
-        self.rebuild()  # kolory sa juz identyczne - to tylko synchronizacja
+        self.refresh_theme_previews()
+        self.refresh_live_theme()
+        self.dark_titlebar()
 
     def set_layout(self, key):
         self.compact = key == "compact"

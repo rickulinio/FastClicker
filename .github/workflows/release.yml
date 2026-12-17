@@ -31,9 +31,7 @@ jobs:
       - name: Publikacja wydania
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/FastClicker-Setup-*.exe
-            dist/FastClicker-Setup-*.exe.sha256
+          files: dist/FastClicker-Setup-*.exe
           generate_release_notes: true
           # Zrodla prywatne, a wydania publiczne w OSOBNYM repo? Odkomentuj:
           # repository: TWOJ_LOGIN/FastClicker-releases
