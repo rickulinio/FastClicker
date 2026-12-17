@@ -25,6 +25,14 @@ Lokalnie: `build.bat 4.1.1` → `dist\FastClicker-Setup-4.1.1.exe`.
 - Test okna aktualizacji bez publikowania: ustaw `APP_VERSION = "0.0.1"` w kopii programu i opublikuj dowolne wydanie.
 - Wyłączenie sprawdzania podczas developmentu: zmienna `FASTCLICKER_NO_UPDATE=1`.
 
+## Podpis instalatora
+
+Ostrzeżenie „Nieznany wydawca” i SmartScreen nie zostaną usunięte samym ustawieniem Inno Setup.
+Wymagany jest podpisany certyfikat Code Signing (EV wywołuje najmniejszą liczbę ostrzeżeń).
+
+- Lokalnie ustaw zmienne `CODE_SIGN_PFX` i `CODE_SIGN_PASSWORD`, a następnie uruchom `build.bat`.
+- W GitHub Actions dodaj sekrety `CODE_SIGN_PFX_BASE64` (plik PFX zakodowany Base64) i `CODE_SIGN_PASSWORD`.
+
 ## „Zakodowane”
 `build.bat` kompiluje program Nuitką do natywnego kodu (`.exe` + `.dll`) – w paczce nie ma plików `.py`, a odzyskanie źródeł jest znacznie trudniejsze niż z PyInstallera. To utrudnienie, nie szyfrowanie: zdeterminowana osoba nadal może program analizować.
 

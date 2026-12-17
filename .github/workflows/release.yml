@@ -25,9 +25,20 @@ jobs:
           "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: pip install nuitka ordered-set zstandard
       - run: choco install innosetup -y --no-progress
+      - name: Przygotowanie certyfikatu podpisu
+        if: ${{ secrets.CODE_SIGN_PFX_BASE64 != '' && secrets.CODE_SIGN_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes(
+            "${{ github.workspace }}\code-signing.pfx",
+            [Convert]::FromBase64String("${{ secrets.CODE_SIGN_PFX_BASE64 }}")
+          )
       - name: Budowa instalatora
         shell: cmd
         run: build.bat %VERSION%
+        env:
+          CODE_SIGN_PFX: ${{ github.workspace }}\code-signing.pfx
+          CODE_SIGN_PASSWORD: ${{ secrets.CODE_SIGN_PASSWORD }}
       - name: Publikacja wydania
         uses: softprops/action-gh-release@v2
         with:

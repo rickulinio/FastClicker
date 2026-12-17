@@ -4,8 +4,8 @@
 #endif
 #define MyAppName "FastClicker"
 #define MyAppExe "FastClicker.exe"
-#define MyPublisher "TWOJE IMIE LUB NICK"
-#define MyURL "https://github.com/TWOJ_LOGIN/FastClicker"
+#define MyPublisher "rickulinio"
+#define MyURL "https://github.com/rickulinio/FastClicker"
 
 [Setup]
 ; AppId identyfikuje program przy aktualizacjach - NIGDY nie zmieniaj po wydaniu
@@ -18,6 +18,7 @@ AppPublisherURL={#MyURL}
 AppSupportURL={#MyURL}/issues
 AppUpdatesURL={#MyURL}/releases
 VersionInfoVersion={#MyAppVersion}
+AppCopyright=(c) 2026 rickulinio
 ; instalacja per-uzytkownik: bez UAC, wiec ciche aktualizacje dzialaja bez pytan
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#MyAppName}
@@ -28,10 +29,18 @@ OutputBaseFilename=FastClicker-Setup-{#MyAppVersion}
 #ifexist "ikona.ico"
 SetupIconFile=ikona.ico
 #endif
+#ifexist "assets\wizard.bmp"
+WizardImageFile=assets\wizard.bmp
+#endif
+#ifexist "assets\wizard-small.bmp"
+WizardSmallImageFile=assets\wizard-small.bmp
+#endif
 UninstallDisplayIcon={app}\{#MyAppExe}
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dynamic
+WizardResizable=yes
+WizardSizePercent=115
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; musi byc taka sama nazwa jak MUTEX_NAME w FastClicker.py
