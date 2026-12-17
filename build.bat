@@ -1,13 +1,32 @@
 @echo off
 setlocal
 rem Uzycie:  build.bat 4.1.0
-rem Wymaga: Python 3.10+, Inno Setup 6 (https://jrsoftware.org/isinfo.php),
-rem         pip install nuitka ordered-set zstandard   i plik ikona.ico obok skryptu.
+rem Wymaga: Python 3.10+ i Inno Setup 6 (https://jrsoftware.org/isinfo.php).
+rem         Nuitka instaluje sie automatycznie; ikona.ico jest opcjonalna.
 set VER=%~1
 if "%VER%"=="" set VER=4.1.0
 set PUBLISHER=rickulinio
 
 where py >nul 2>&1 && (set PY=py) || (set PY=python)
+
+set ISCC=
+where iscc >nul 2>&1
+if not errorlevel 1 set "ISCC=iscc"
+if defined ISCC goto :inno_found
+if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if defined ISCC goto :inno_found
+if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if defined ISCC goto :inno_found
+if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+if defined ISCC goto :inno_found
+echo.
+echo BLAD: Nie znaleziono Inno Setup 6 (ISCC.exe).
+echo Zainstaluj Inno Setup 6: https://jrsoftware.org/isdl.php
+echo Jesli chcesz tylko zainstalowac program, pobierz gotowy plik .exe:
+echo https://github.com/rickulinio/FastClicker/releases/latest
+goto :err
+
+:inno_found
 
 echo === [1/3] Wersja %VER% ===
 %PY% stamp_version.py %VER% || goto :err
@@ -45,9 +64,6 @@ if defined CODE_SIGN_PFX if defined CODE_SIGN_PASSWORD if exist "%CODE_SIGN_PFX%
 )
 
 echo === [3/3] Instalator (Inno Setup) ===
-set ISCC=iscc
-where iscc >nul 2>&1 || set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
-where iscc >nul 2>&1 || if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 "%ISCC%" /DMyAppVersion=%VER% installer.iss || goto :err
 
 rem Podpisz tez sam instalator, jesli certyfikat jest skonfigurowany.

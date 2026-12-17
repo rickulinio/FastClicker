@@ -20,7 +20,10 @@ git push origin v4.1.1
 ```
 GitHub Actions (`.github/workflows/release.yml`) zbuduje instalator, policzy SHA-256 i opublikuje wydanie. Przy następnym uruchomieniu **każda starsza wersja** pokaże okno „Wymagana aktualizacja”: pobierze instalator, sprawdzi sumę kontrolną, zainstaluje po cichu i sama się uruchomi.
 
-Lokalnie: `build.bat 4.1.1` → `dist\FastClicker-Setup-4.1.1.exe`.
+Lokalne budowanie wymaga Python 3.10+ i Inno Setup 6. Nuitka doinstaluje się automatycznie.
+Jeśli potrzebujesz tylko zainstalować aplikację, pobierz plik `.exe` z sekcji Assets wydania — nie uruchamiaj `build.bat`.
+
+Lokalnie: `build.bat 4.1.3` → `dist\FastClicker-Setup-4.1.3.exe`.
 
 ## Jak to działa
 - Program pyta `api.github.com/repos/<repo>/releases/latest`, porównuje numer z `APP_VERSION`.
