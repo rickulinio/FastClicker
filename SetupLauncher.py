@@ -1,6 +1,9 @@
 """FastClicker setup front end. The Inno Setup engine is bundled as a resource."""
 import argparse
+import csv
+import ctypes
 import hashlib
+import io
 import json
 import os
 import queue
@@ -18,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 
 
 APP_NAME = "FastClicker"
-SETUP_VERSION = "4.1.6"
+SETUP_VERSION = "4.1.7"
 GITHUB_REPO = "rickulinio/FastClicker"
 LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
@@ -383,6 +386,121 @@ def find_installation():
     return None
 
 
+def close_running_app(executable):
+    if os.name != "nt":
+        return
+
+    processes = subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {APP_NAME}.exe",
+         "/FO", "CSV", "/NH"],
+        capture_output=True, check=False, encoding="mbcs", errors="replace",
+        creationflags=CREATE_NO_WINDOW)
+    if processes.returncode:
+        raise RuntimeError(processes.stderr.strip() or
+                           "Could not enumerate running processes.")
+
+    target_path = os.path.normcase(os.path.abspath(executable))
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    from ctypes import wintypes
+
+    kernel32.OpenProcess.argtypes = [
+        wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD)]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel32.TerminateProcess.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    user32.GetWindowThreadProcessId.argtypes = [
+        wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.PostMessageW.argtypes = [
+        wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostMessageW.restype = wintypes.BOOL
+
+    handles = {}
+    for row in csv.reader(io.StringIO(processes.stdout)):
+        if len(row) < 2 or row[0].casefold() != f"{APP_NAME}.exe".casefold():
+            continue
+        try:
+            pid = int(row[1])
+        except ValueError:
+            continue
+        handle = kernel32.OpenProcess(0x1000 | 0x00100000, False, pid)
+        if not handle:
+            continue
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = wintypes.DWORD(len(buffer))
+        if not kernel32.QueryFullProcessImageNameW(
+                handle, 0, buffer, ctypes.byref(length)):
+            kernel32.CloseHandle(handle)
+            continue
+        running_path = os.path.normcase(os.path.abspath(buffer.value))
+        if running_path.startswith("\\\\?\\"):
+            running_path = running_path[4:]
+        if target_path.startswith("\\\\?\\"):
+            target_path = target_path[4:]
+        if running_path == target_path:
+            handles[pid] = handle
+        else:
+            kernel32.CloseHandle(handle)
+
+    if not handles:
+        return
+
+    enum_windows_proc = ctypes.WINFUNCTYPE(
+        wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    @enum_windows_proc
+    def close_windows(hwnd, _):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in handles:
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)
+        return True
+
+    user32.EnumWindows.argtypes = [enum_windows_proc, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+    try:
+        if not user32.EnumWindows(close_windows, 0):
+            error = ctypes.get_last_error()
+            raise OSError(error, ctypes.FormatError(error))
+        for pid, handle in handles.items():
+            wait_result = kernel32.WaitForSingleObject(handle, 5000)
+            if wait_result == 0x00000102:
+                terminate_handle = kernel32.OpenProcess(
+                    0x0001 | 0x00100000, False, pid)
+                if not terminate_handle:
+                    if kernel32.WaitForSingleObject(handle, 0) == 0:
+                        continue
+                    error = ctypes.get_last_error()
+                    raise OSError(error, ctypes.FormatError(error))
+                try:
+                    if not kernel32.TerminateProcess(terminate_handle, 1):
+                        if kernel32.WaitForSingleObject(handle, 0) == 0:
+                            continue
+                        error = ctypes.get_last_error()
+                        raise OSError(error, ctypes.FormatError(error))
+                finally:
+                    kernel32.CloseHandle(terminate_handle)
+                wait_result = kernel32.WaitForSingleObject(handle, 5000)
+            if wait_result != 0:
+                if wait_result == 0xFFFFFFFF:
+                    error = ctypes.get_last_error()
+                    raise OSError(error, ctypes.FormatError(error))
+                raise TimeoutError(
+                    f"{APP_NAME}.exe (PID {pid}) did not exit.")
+    finally:
+        for handle in handles.values():
+            kernel32.CloseHandle(handle)
+
+
 def latest_release():
     request = urllib.request.Request(
         LATEST_API,
@@ -599,17 +717,6 @@ class SetupWindow:
         self.license_text.configure(yscrollcommand=scrollbar.set)
         self.license_text.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        try:
-            with open(resource_path("LICENSE.txt"), encoding="utf-8") as f:
-                license_text_content = f.read()
-        except OSError as error:
-            self.license_available = False
-            license_text_content = self.text["license_unavailable"]
-            messagebox.showerror(self.text["error"], str(error), parent=self.root)
-        self.license_text.configure(state="normal")
-        self.license_text.insert("1.0", license_text_content)
-        self.license_text.configure(state="disabled")
-
         self.accept_check = self._checkbutton(
             license_body, self.accept_var, self._refresh_state,
             background=CARD)
@@ -673,6 +780,7 @@ class SetupWindow:
             font=("Segoe UI", 9), cursor="hand2")
 
     def _set_language(self, code):
+        previous_language = self.language
         self.language = code
         self.text = LANGUAGES[code]
         self.root.title(self.text["title"])
@@ -686,11 +794,32 @@ class SetupWindow:
         self.launch_check.configure(text=self.text["launch"])
         self.license_label.configure(text=self.text["license"])
         self.accept_check.configure(text=self.text["accept"])
+        self._load_license()
+        if previous_language != code:
+            self.accept_var.set(False)
         self.check_button.configure(text=self.text["check"])
         self.uninstall_button.configure(text=self.text["uninstall"])
         self.close_button.configure(text=self.text["close"])
         self.detail_var.set(self.check_message)
         self._refresh_state()
+
+    def _load_license(self):
+        path = resource_path(os.path.join(
+            "licenses", f"LICENSE.{self.language}.txt"))
+        try:
+            with open(path, encoding="utf-8-sig") as license_file:
+                content = license_file.read()
+        except OSError as error:
+            self.license_available = False
+            content = self.text["license_unavailable"]
+            messagebox.showerror(
+                self.text["error"], str(error), parent=self.root)
+        else:
+            self.license_available = True
+        self.license_text.configure(state="normal")
+        self.license_text.delete("1.0", "end")
+        self.license_text.insert("1.0", content)
+        self.license_text.configure(state="disabled")
 
     def _refresh_state(self):
         if self.installation:
@@ -981,18 +1110,21 @@ class SetupWindow:
         try:
             command = self.installation["uninstall"]
             match = re.match(r'\s*"([^"]+)"|(\S+)', command)
-            executable = (match.group(1) or match.group(2)) if match else ""
-            if not executable or not os.path.isfile(executable):
+            uninstaller = (match.group(1) or match.group(2)) if match else ""
+            if not uninstaller or not os.path.isfile(uninstaller):
                 raise FileNotFoundError(self.text["unknown_uninstaller"])
+            app_executable = os.path.join(
+                self.installation["location"], "FastClicker.exe")
+            close_running_app(app_executable)
             self.events.put(("status", self.text["removing"]))
             subprocess.run(
-                [executable, "/VERYSILENT", "/SUPPRESSMSGBOXES",
+                [uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES",
                  "/NORESTART"],
                 check=True, creationflags=CREATE_NO_WINDOW)
             if delete_settings and os.path.isdir(APPDATA_DIR):
                 shutil.rmtree(APPDATA_DIR)
             self.events.put(("uninstalled", None))
-        except (OSError, subprocess.CalledProcessError) as error:
+        except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
             self.events.put(("error", self.text["uninstall_error"].format(
                 error=error)))
 

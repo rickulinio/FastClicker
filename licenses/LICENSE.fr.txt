@@ -1,0 +1,38 @@
+Contrat de licence FastClicker (freeware)
+Version 1.0
+
+Copyright (c) 2026 [NOM COMPLET OU PSEUDONYME DE L'AUTEUR] (« Auteur »). Tous droits réservés.
+
+En installant ou en utilisant FastClicker (« Programme »), vous acceptez les conditions ci-dessous. Si vous ne les acceptez pas, n'installez pas le Programme.
+
+1. LICENCE
+L'Auteur vous accorde gratuitement une licence non exclusive et non transférable vous permettant d'installer et d'utiliser le Programme sur un nombre quelconque de vos appareils, à des fins personnelles et professionnelles, sans limitation de durée.
+
+2. DISTRIBUTION
+Vous pouvez partager gratuitement avec d'autres personnes l'installateur complet et non modifié du Programme, accompagné de cette licence. Sans l'autorisation écrite de l'Auteur, vous ne pouvez pas vendre le Programme, l'inclure dans des produits payants ni le présenter comme étant le vôtre.
+
+3. RESTRICTIONS
+Vous ne pouvez pas modifier le Programme, supprimer son mécanisme de mise à jour ni créer des œuvres dérivées à partir de celui-ci. Cela ne limite pas les droits qui ne peuvent être exclus par contrat en vertu de la loi applicable (notamment ceux prévus à l'article 75 de la loi polonaise sur le droit d'auteur et les droits voisins).
+
+4. RESPECT DES LOIS ET DES RÈGLEMENTS
+Le Programme automatise les clics de souris et la lecture de macros. Il vous appartient de l'utiliser conformément à la loi et aux conditions des services, jeux et applications concernés. De nombreux jeux en ligne et systèmes anti-triche interdisent les clics automatisés ; leur utilisation peut entraîner le bannissement d'un compte. L'Auteur n'est pas responsable de telles conséquences. N'utilisez pas le Programme pour tricher, commettre des abus ou porter atteinte aux droits de tiers.
+
+5. MISES À JOUR
+Après son lancement, le Programme vérifie périodiquement sur GitHub si une version plus récente est disponible. Le cas échéant, il exige son installation pour continuer à fonctionner. L'Auteur peut mettre fin à la prise en charge des anciennes versions. Le traitement des données est décrit dans PRIVACY.md.
+
+6. ABSENCE DE GARANTIE
+Dans les limites autorisées par la loi, le Programme est fourni « en l'état », sans garantie d'aucune sorte, notamment d'adéquation à un usage particulier ou de fonctionnement sans erreur.
+
+7. RESPONSABILITÉ
+Dans les limites autorisées par la loi, l'Auteur ne répond pas des dommages indirects, pertes de bénéfices ou pertes de données liés à l'utilisation du Programme. Cette clause n'exclut ni ne limite une responsabilité qui ne peut l'être en vertu de dispositions impératives (notamment en cas de dommage intentionnel).
+
+8. COMPOSANTS TIERS
+Le Programme contient des composants tiers (notamment Python et Tcl/Tk) distribués sous leurs propres licences ; leur liste figure dans THIRD_PARTY_NOTICES.txt.
+
+9. RÉSILIATION
+La licence prend automatiquement fin en cas de violation de ses conditions. Vous pouvez y mettre fin à tout moment en désinstallant le Programme.
+
+10. DROIT APPLICABLE
+Le présent contrat est régi par le droit polonais. Si vous êtes consommateur, cela ne vous prive pas de la protection prévue par les dispositions impératives du pays où vous résidez habituellement.
+
+Contact : [ADRESSE E-MAIL] · https://github.com/rickulinio/FastClicker/issues

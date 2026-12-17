@@ -5,28 +5,29 @@ Darmowy autoclicker dla Windows. Instalator, automatyczne (wymuszone) aktualizac
 ## Pobranie instalatora
 Otwórz [Najnowsze wydanie](https://github.com/rickulinio/FastClicker/releases/latest), rozwiń sekcję **Assets** i pobierz `FastClicker-Setup-...exe`.
 Nie klikaj **Code → Download ZIP** ani plików **Source code** — to kod projektu, nie instalator. GitHub zawsze dodaje te archiwa źródeł automatycznie; właściwym plikiem do instalacji jest `.exe` z sekcji Assets.
+W publicznym repozytorium GitHub nie da się ukryć plików źródłowych ani wyłączyć automatycznych archiwów. Jeśli publicznie mają być dostępne wyłącznie grafiki, README i instalator, kod źródłowy oraz repozytorium wydań muszą być rozdzielone.
 
 ## Jednorazowa konfiguracja
 1. Utwórz **publiczne** repozytorium na GitHub i wgraj tu wszystkie pliki (opcjonalnie dodaj `ikona.ico`).
-2. Podmień `TWOJ_LOGIN/FastClicker` w: `FastClicker.py` (`GITHUB_REPO`), `installer.iss` (`MyURL`), `LICENSE.txt`.
+2. Ustaw właściwe repozytorium w `FastClicker.py` (`GITHUB_REPO`) i `installer.iss` (`MyURL`).
    *Dopóki to zostawisz, aktualizacje są wyłączone – program działa normalnie.*
-3. Wpisz swoje imię/nick (`[IMIĘ…]`, `TWOJE IMIE LUB NICK`) w `LICENSE.txt`, `build.bat`, `installer.iss` oraz e-mail i datę w `LICENSE.txt` i `PRIVACY.md`.
+3. Wpisz swoje imię/nick (`[AUTHOR'S FULL NAME OR NICKNAME]`) w `LICENSE.txt` oraz e-mail i datę w `LICENSE.txt` i `PRIVACY.md`.
 4. Uzupełnij `THIRD_PARTY_NOTICES.txt` pełnymi tekstami licencji Pythona i Tcl/Tk.
 
 ## Wydanie nowej wersji
 ```
-git tag v4.1.6
-git push origin v4.1.6
+git tag v4.1.7
+git push origin v4.1.7
 ```
 GitHub Actions (`.github/workflows/release.yml`) zbuduje instalator i opublikuje go jako jedyny załącznik wydania. GitHub udostępnia jego SHA-256. Przy następnym uruchomieniu **każda starsza wersja** pokaże okno „Wymagana aktualizacja”: pobierze instalator, sprawdzi sumę kontrolną, zainstaluje po cichu i sama się uruchomi.
 
-Instalator ma własne okno w stylu FastClicker, automatycznie sprawdza aktualizacje i pokazuje opcję odinstalowania, jeśli program jest już obecny. Obsługuje angielski, polski, francuski, hiszpański oraz rosyjski; domyślnym językiem jest angielski.
-Ikona okna instalatora jest pobierana z pliku ICO w GitHub dla danej wersji; przy braku połączenia pozostaje wbudowana ikona PNG.
+Instalator ma własne okno w stylu FastClicker, automatycznie sprawdza aktualizacje i pokazuje opcję odinstalowania, jeśli program jest już obecny. Obsługuje angielski, polski, francuski, hiszpański oraz rosyjski; domyślnym językiem instalatora i aplikacji jest angielski. Przy odinstalowaniu instalator najpierw zamyka działającą aplikację.
+Ikona instalatora jest pobierana z GitHub; ikona okna, paska zadań i zasobnika aplikacji zmienia się razem z motywem.
 
 Lokalne budowanie wymaga Python 3.10+ i Inno Setup 6. Nuitka doinstaluje się automatycznie.
 Jeśli potrzebujesz tylko zainstalować aplikację, pobierz plik `.exe` z sekcji Assets wydania — nie uruchamiaj `build.bat`.
 
-Lokalnie: `build.bat 4.1.6` → `dist\FastClicker-Setup-4.1.6.exe`. Skrót „Odinstaluj FastClicker” jest dostępny w menu Start, a także w ustawieniach Windows w sekcji aplikacji.
+Lokalnie: `build.bat 4.1.7` → `dist\FastClicker-Setup-4.1.7.exe`. Skrót „Odinstaluj FastClicker” jest dostępny w menu Start, a także w ustawieniach Windows w sekcji aplikacji.
 
 ## Jak to działa
 - Program pyta `api.github.com/repos/<repo>/releases/latest`, porównuje numer z `APP_VERSION`.

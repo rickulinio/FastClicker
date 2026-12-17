@@ -1,21 +1,22 @@
-# Polityka prywatności – FastClicker
+# Privacy Policy – FastClicker
 
-*Obowiązuje od: [DATA]. Wersja programu: 4.1 i nowsze.*
+*Effective: [DATE]. Program version: 4.1 and later.*
 
-**Skrót:** FastClicker nie zbiera, nie wysyła i nie sprzedaje żadnych danych o Tobie. Nie ma kont, reklam, telemetrii ani statystyk użycia.
+**Summary:** FastClicker does not collect, send, or sell data about you. It has no accounts, advertising, telemetry, or usage analytics.
 
-## Co zapisuje program (tylko na Twoim komputerze)
-Plik `%APPDATA%\FastClicker\settings.json` zawiera Twoje ustawienia: tempo klikania, profile, nagrane makra (pozycje kursora i kliknięcia), motyw, położenie okna oraz nazwę pliku `.exe` wybranego jako okno docelowe. Plik nigdy nie jest wysyłany. Przy odinstalowaniu instalator pyta, czy go usunąć; możesz też skasować folder ręcznie.
+## Data stored by the Program (only on your computer)
+The file `%APPDATA%\FastClicker\settings.json` contains your settings: click speed, profiles, recorded macros (cursor positions and clicks), theme, window position, and the name of the `.exe` file selected as the target window. This file is never sent anywhere. During uninstall, the installer asks whether to delete it; you can also delete the folder manually.
 
-Program lokalnie odczytuje pozycję kursora, stan klawiszy skrótu i nazwę procesu aktywnego okna (do funkcji „okno docelowe”). Te informacje nie opuszczają komputera i nie są zapisywane poza ustawieniami powyżej.
+The Program locally reads the cursor position, shortcut-key state, and process name of the active window (for the "target window" feature). This information does not leave your computer and is not stored beyond the settings described above.
 
-## Połączenia sieciowe
-Program łączy się wyłącznie z serwisem GitHub (HTTPS):
+## Network connections
+The Program connects only to GitHub over HTTPS:
 
-- przy uruchomieniu i co ok. 6 godzin – zapytanie do `api.github.com` o najnowsze wydanie,
-- gdy wymagana jest aktualizacja – pobranie instalatora z `github.com`.
+- at startup and approximately every 6 hours, it requests the latest release from `api.github.com`;
+- when an update is required, it downloads the installer from `github.com`;
+- the setup launcher may download its installer icon from `raw.githubusercontent.com`.
 
-W trakcie tych połączeń GitHub widzi Twój adres IP oraz nagłówek `User-Agent: FastClicker/<wersja>` (zgodnie z własną polityką: https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Autor Programu nie ma dostępu do tych logów; GitHub może udostępniać mu jedynie zbiorcze liczby pobrań.
+During these connections, GitHub can see your IP address and a `User-Agent` header identifying the client (for example, `FastClicker/<version>` or `FastClicker-Setup/<version>`), according to its own privacy policy: https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement. The Program's Author does not have access to these logs; GitHub may provide the Author only with aggregate download counts.
 
-## Twoje prawa
-Autor nie przetwarza Twoich danych osobowych, więc nie ma czego udostępnić, sprostować ani usunąć. W sprawach dotyczących GitHub skorzystaj z jego narzędzi prywatności. W razie pytań: [ADRES E-MAIL].
+## Your rights
+The Author does not process your personal data, so there is no data to access, correct, or delete. For matters concerning GitHub, use its privacy tools. For questions: [EMAIL ADDRESS].

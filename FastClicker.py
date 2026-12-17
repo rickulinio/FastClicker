@@ -10,6 +10,7 @@ Licencja: LICENSE.txt   Prywatnosc: PRIVACY.md
 """
 import ctypes
 import ctypes.wintypes as wt
+import base64
 import hashlib
 import json
 import math
@@ -19,6 +20,7 @@ import random
 import re
 import subprocess
 import sys
+import struct
 import tempfile
 import threading
 import time
@@ -86,9 +88,9 @@ KEY_NAMES = {
 CAPTURE_EXCLUDE = {0x01, 0x10, 0x11, 0x12, 0xFF}  # LPM i ogolne Shift/Ctrl/Alt
 
 
-def vk_name(vk):
+def vk_name(vk, language="en"):
     if vk in KEY_NAMES:
-        return KEY_NAMES[vk]
+        return localized(language, KEY_NAMES[vk])
     if 0x70 <= vk <= 0x87:
         return f"F{vk - 0x6F}"
     if 0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A:
@@ -191,6 +193,49 @@ def fmt_time(sec):
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
+def localized(language, source, **values):
+    translations = UI_TRANSLATIONS.get(source)
+    if translations:
+        source = translations[LANGUAGE_CODES.index(language)]
+    return source.format(**values) if values else source
+
+
+def resource_path(name):
+    compiled = globals().get("__compiled__")
+    module_dir = os.path.dirname(os.path.abspath(__file__))
+    containing_dir = (getattr(compiled, "containing_dir", None)
+                      if compiled is not None else None)
+    for directory in (containing_dir, module_dir):
+        if directory:
+            path = os.path.join(directory, name)
+            if os.path.isfile(path):
+                return path
+    return os.path.join(module_dir, name)
+
+
+def theme_icon_path(key):
+    png = base64.b64decode(ICONS[key])
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Invalid embedded theme icon.")
+    icon = (struct.pack("<HHH", 0, 1, 1)
+            + struct.pack("<BBBBHHII", 64, 64, 0, 0, 1, 32, len(png), 22)
+            + png)
+    icon_dir = os.path.join(tempfile.gettempdir(), "FastClicker", "icons")
+    os.makedirs(icon_dir, exist_ok=True)
+    path = os.path.join(icon_dir, f"fastclicker-{key}.ico")
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=f"fastclicker-{key}-", suffix=".ico", dir=icon_dir)
+    try:
+        with os.fdopen(descriptor, "wb") as icon_file:
+            icon_file.write(icon)
+        os.replace(temporary, path)
+    except OSError:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise
+    return path
+
+
 STR_PARSERS = {
     "cps": p_cps,
     "limit": p_int(0, 10 ** 9),
@@ -216,7 +261,7 @@ def valid_trigger(vk):
 
 
 # ------------------------------------------------------------ Aktualizacje ---
-APP_VERSION = "4.1.6"  # build.bat / GitHub Actions podmieniaja to wg tagu
+APP_VERSION = "4.1.7"  # build.bat / GitHub Actions podmieniaja to wg tagu
 GITHUB_REPO = "rickulinio/FastClicker"
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -284,11 +329,12 @@ def expected_sha256(info):
     return None
 
 
-def download_installer(info, progress):
+def download_installer(info, progress, language="en"):
     """Pobiera instalator do %TEMP% i weryfikuje SHA-256. Zwraca sciezke."""
     want = expected_sha256(info)
     if not want:
-        raise RuntimeError("wydanie nie zawiera sumy kontrolnej SHA-256")
+        raise RuntimeError(localized(
+            language, "wydanie nie zawiera sumy kontrolnej SHA-256"))
     path = os.path.join(tempfile.gettempdir(), info["name"])
     h, done, last = hashlib.sha256(), 0, 0.0
     req = urllib.request.Request(
@@ -309,7 +355,8 @@ def download_installer(info, progress):
     progress(done, total)
     if h.hexdigest() != want:
         os.remove(path)
-        raise RuntimeError("suma kontrolna pliku jest niepoprawna")
+        raise RuntimeError(localized(
+            language, "suma kontrolna pliku jest niepoprawna"))
     return path
 
 
@@ -369,7 +416,530 @@ CLICK_DEFAULTS = dict(
     use_point=False, point=[0, 0], use_window=False, window_proc="",
     use_macro=False)
 UI_DEFAULTS = dict(topmost=False, tray=False, sound=True, failsafe=True,
-                   theme="violet", compact=False, x=None, y=None)
+                   theme="violet", compact=False, language="en", x=None, y=None)
+
+LANGUAGE_CODES = ("en", "pl", "fr", "es", "ru")
+LANGUAGE_NAMES = {
+    "en": "English", "pl": "Polski", "fr": "Français",
+    "es": "Español", "ru": "Русский",
+}
+UI_TRANSLATIONS = {
+    "Gotowy": ("Ready", "Gotowy", "Prêt", "Listo", "Готово"),
+    "kliknięć": ("clicks", "kliknięć", "clics", "clics", "кликов"),
+    "Profil": ("Profile", "Profil", "Profil", "Perfil", "Профиль"),
+    "Bez profilu": ("No profile", "Bez profilu", "Aucun profil",
+                    "Sin perfil", "Без профиля"),
+    "Klikanie": ("Clicking", "Klikanie", "Clic", "Clics", "Клики"),
+    "Cel i limity": ("Target & limits", "Cel i limity",
+                     "Cible et limites", "Objetivo y límites", "Цель и лимиты"),
+    "Makro": ("Macro", "Makro", "Macro", "Macro", "Макрос"),
+    "Opcje": ("Options", "Opcje", "Options", "Opciones", "Настройки"),
+    "Kliknięć na sekundę": ("Clicks per second", "Kliknięć na sekundę",
+                            "Clics par seconde", "Clics por segundo",
+                            "Кликов в секунду"),
+    "ułamki dozwolone, np. 0,5": (
+        "Decimals allowed, e.g. 0.5", "ułamki dozwolone, np. 0,5",
+        "Décimales autorisées, ex. 0,5", "Se permiten decimales, p. ej. 0,5",
+        "Допустимы дробные числа, напр. 0,5"),
+    "Losowość czasu (±%)": ("Timing jitter (±%)", "Losowość czasu (±%)",
+                            "Variation du temps (± %)", "Variación del tiempo (± %)",
+                            "Случайный интервал (±%)"),
+    "0 = idealnie równo": ("0 = perfectly even", "0 = idealnie równo",
+                           "0 = parfaitement régulier", "0 = perfectamente uniforme",
+                           "0 = равномерно"),
+    "Kliknięć w serii": ("Clicks per burst", "Kliknięć w serii",
+                         "Clics par série", "Clics por ráfaga",
+                         "Кликов за серию"),
+    "2× = podwójne, 3× = potrójne kliknięcie": (
+        "2× = double, 3× = triple click",
+        "2× = podwójne, 3× = potrójne kliknięcie",
+        "2× = double, 3× = triple clic",
+        "2× = doble, 3× = triple clic",
+        "2× = двойной, 3× = тройной щелчок"),
+    "Przycisk myszy": ("Mouse button", "Przycisk myszy", "Bouton de souris",
+                       "Botón del ratón", "Кнопка мыши"),
+    "Lewy": ("Left", "Lewy", "Gauche", "Izquierdo", "Левая"),
+    "Środk.": ("Middle", "Środk.", "Milieu", "Central", "Средняя"),
+    "Prawy": ("Right", "Prawy", "Droite", "Derecho", "Правая"),
+    "Prawy przycisk myszy": (
+        "Right mouse button", "Prawy przycisk myszy", "Bouton droit de la souris",
+        "Botón derecho del ratón", "Правая кнопка мыши"),
+    "Środkowy przycisk myszy": (
+        "Middle mouse button", "Środkowy przycisk myszy",
+        "Bouton central de la souris", "Botón central del ratón",
+        "Средняя кнопка мыши"),
+    "Przycisk myszy X1": ("Mouse button X1", "Przycisk myszy X1",
+                          "Bouton de souris X1", "Botón del ratón X1",
+                          "Кнопка мыши X1"),
+    "Przycisk myszy X2": ("Mouse button X2", "Przycisk myszy X2",
+                          "Bouton de souris X2", "Botón del ratón X2",
+                          "Кнопка мыши X2"),
+    "Spacja": ("Space", "Spacja", "Espace", "Espacio", "Пробел"),
+    "Klawisz startu": ("Start key", "Klawisz startu", "Touche de démarrage",
+                       "Tecla de inicio", "Клавиша запуска"),
+    "Tryb": ("Mode", "Tryb", "Mode", "Modo", "Режим"),
+    "Przełącznik": ("Toggle", "Przełącznik", "Interrupteur", "Alternar",
+                    "Переключатель"),
+    "Przytrzymanie": ("Hold", "Przytrzymanie", "Maintenir", "Mantener",
+                      "Удержание"),
+    "Zatrzymaj po kliknięciach": ("Stop after clicks", "Zatrzymaj po kliknięciach",
+                                  "Arrêter après les clics", "Detener tras clics",
+                                  "Остановить после кликов"),
+    "0 = bez limitu": ("0 = unlimited", "0 = bez limitu", "0 = illimité",
+                       "0 = ilimitado", "0 = без ограничений"),
+    "Zatrzymaj po czasie": ("Stop after time", "Zatrzymaj po czasie",
+                            "Arrêter après", "Detener después de",
+                            "Остановить через"),
+    "np. 90, 5m, 1h30m (0 = bez)": (
+        "e.g. 90, 5m, 1h30m (0 = unlimited)",
+        "np. 90, 5m, 1h30m (0 = bez)",
+        "ex. 90, 5m, 1h30m (0 = illimité)",
+        "p. ej. 90, 5m, 1h30m (0 = ilimitado)",
+        "напр. 90, 5m, 1h30m (0 = без ограничений)"),
+    "Klikaj w jednym punkcie": ("Click at one point", "Klikaj w jednym punkcie",
+                                "Cliquer au même endroit", "Hacer clic en un punto",
+                                "Щёлкать в одной точке"),
+    "Wył.": ("Off", "Wył.", "Désactivé", "Desactivado", "Выкл."),
+    "Wł.": ("On", "Wł.", "Activé", "Activado", "Вкл."),
+    "kursor wraca na punkt przy każdym kliknięciu": (
+        "Cursor returns to the point for each click",
+        "kursor wraca na punkt przy każdym kliknięciu",
+        "Le curseur revient au point à chaque clic",
+        "El cursor vuelve al punto en cada clic",
+        "Курсор возвращается в точку при каждом щелчке"),
+    "Punkt": ("Point", "Punkt", "Point", "Punto", "Точка"),
+    "Tylko w wybranym oknie": ("Only in selected window",
+                               "Tylko w wybranym oknie",
+                               "Uniquement dans la fenêtre choisie",
+                               "Solo en la ventana seleccionada",
+                               "Только в выбранном окне"),
+    "w innych oknach klikanie robi pauzę": (
+        "Clicking pauses in other windows",
+        "w innych oknach klikanie robi pauzę",
+        "Les clics se mettent en pause dans les autres fenêtres",
+        "Los clics se pausan en otras ventanas",
+        "В других окнах клики приостанавливаются"),
+    "Okno (program)": ("Window (application)", "Okno (program)",
+                       "Fenêtre (application)", "Ventana (aplicación)",
+                       "Окно (приложение)"),
+    "nie wybrano": ("not selected", "nie wybrano", "non sélectionnée",
+                    "no seleccionada", "не выбрано"),
+    "Użyj makra zamiast klikania": ("Use macro instead of clicking",
+                                   "Użyj makra zamiast klikania",
+                                   "Utiliser une macro au lieu de cliquer",
+                                   "Usar macro en lugar de hacer clic",
+                                   "Использовать макрос вместо кликов"),
+    "odtwarza nagrane kliknięcia w pętli": (
+        "Replays recorded clicks in a loop",
+        "odtwarza nagrane kliknięcia w pętli",
+        "Répète les clics enregistrés en boucle",
+        "Reproduce los clics grabados en bucle",
+        "Повторяет записанные клики по кругу"),
+    "Nagrywanie": ("Recording", "Nagrywanie", "Enregistrement", "Grabación",
+                   "Запись"),
+    "klawisz F8 też włącza / kończy": ("F8 also starts / stops recording",
+                                       "klawisz F8 też włącza / kończy",
+                                       "F8 démarre / arrête aussi l'enregistrement",
+                                       "F8 también inicia / detiene la grabación",
+                                       "F8 также начинает / останавливает запись"),
+    "Zapisane makro": ("Saved macro", "Zapisane makro", "Macro enregistrée",
+                       "Macro guardada", "Сохранённый макрос"),
+    "Wyczyść": ("Clear", "Wyczyść", "Effacer", "Borrar", "Очистить"),
+    "Powtórzenia makra": ("Macro repeats", "Powtórzenia makra",
+                          "Répétitions de la macro", "Repeticiones de macro",
+                          "Повторы макроса"),
+    "Przerwa po cyklu (ms)": ("Pause between cycles (ms)",
+                              "Przerwa po cyklu (ms)",
+                              "Pause entre les cycles (ms)",
+                              "Pausa entre ciclos (ms)",
+                              "Пауза между циклами (мс)"),
+    "pauza między powtórzeniami": ("pause between repeats",
+                                   "pauza między powtórzeniami",
+                                   "pause entre les répétitions",
+                                   "pausa entre repeticiones",
+                                   "пауза между повторами"),
+    "Motyw": ("Theme", "Motyw", "Thème", "Tema", "Тема"),
+    "Język": ("Language", "Język", "Langue", "Idioma", "Язык"),
+    "Fiolet": ("Violet", "Fiolet", "Violet", "Violeta", "Фиолетовый"),
+    "Niebieski": ("Blue", "Niebieski", "Bleu", "Azul", "Синий"),
+    "Zielony": ("Green", "Zielony", "Vert", "Verde", "Зелёный"),
+    "Różowy": ("Pink", "Różowy", "Rose", "Rosa", "Розовый"),
+    "Pomarańczowy": ("Orange", "Pomarańczowy", "Orange", "Naranja",
+                     "Оранжевый"),
+    "Jasny": ("Light", "Jasny", "Clair", "Claro", "Светлая"),
+    "Automatyczny": ("Automatic", "Automatyczny", "Automatique", "Automático",
+                     "Автоматически"),
+    "Układ": ("Layout", "Układ", "Disposition", "Diseño", "Расположение"),
+    "Normalny": ("Normal", "Normalny", "Normal", "Normal", "Обычный"),
+    "Kompaktowy": ("Compact", "Kompaktowy", "Compact", "Compacto", "Компактный"),
+    "Zawsze na wierzchu": ("Always on top", "Zawsze na wierzchu",
+                           "Toujours au premier plan", "Siempre visible",
+                           "Поверх окон"),
+    "Minimalizuj do zasobnika": ("Minimize to tray", "Minimalizuj do zasobnika",
+                                 "Réduire dans la zone de notification",
+                                 "Minimizar a la bandeja",
+                                 "Сворачивать в область уведомлений"),
+    "program zostaje przy zegarze": ("The app stays by the clock",
+                                     "program zostaje przy zegarze",
+                                     "L'application reste près de l'horloge",
+                                     "La aplicación queda junto al reloj",
+                                     "Программа остаётся рядом с часами"),
+    "Dźwięk po zakończeniu": ("Sound when finished", "Dźwięk po zakończeniu",
+                              "Son à la fin", "Sonido al terminar",
+                              "Звук по завершении"),
+    "Awaryjny STOP": ("Emergency STOP", "Awaryjny STOP", "ARRÊT d'urgence",
+                      "PARADA de emergencia", "Аварийная ОСТАНОВКА"),
+    "kursor w lewym górnym rogu ekranu": (
+        "Move the cursor to the screen's top-left corner",
+        "kursor w lewym górnym rogu ekranu",
+        "Placez le curseur dans le coin supérieur gauche",
+        "Mueve el cursor a la esquina superior izquierda",
+        "Переместите курсор в левый верхний угол экрана"),
+    "O programie": ("About", "O programie", "À propos", "Acerca de",
+                    "О программе"),
+    "Licencja": ("License", "Licencja", "Licence", "Licencia", "Лицензия"),
+    "Zamknij": ("Close", "Zamknij", "Fermer", "Cerrar", "Закрыть"),
+    "Nie można otworzyć licencji: {error}": (
+        "Could not open the license: {error}",
+        "Nie można otworzyć licencji: {error}",
+        "Impossible d'ouvrir la licence : {error}",
+        "No se pudo abrir la licencia: {error}",
+        "Не удалось открыть лицензию: {error}"),
+    "Prywatność": ("Privacy", "Prywatność", "Confidentialité", "Privacidad",
+                   "Конфиденциальность"),
+    "0 = bez końca": ("0 = forever", "0 = bez końca", "0 = sans fin",
+                      "0 = indefinido", "0 = бесконечно"),
+    "kliknięć  ·  {tail}": ("clicks  ·  {tail}", "kliknięć  ·  {tail}",
+                            "clics  ·  {tail}", "clics  ·  {tail}",
+                            "кликов  ·  {tail}"),
+    "Liczba całkowita musi wynosić od 0,1 do 500.": (
+        "Enter a number from 0.1 to 500.",
+        "Liczba całkowita musi wynosić od 0,1 do 500.",
+        "Saisissez un nombre entre 0,1 et 500.",
+        "Introduce un número entre 0,1 y 500.",
+        "Введите число от 0,1 до 500."),
+    "Częstotliwość musi być w zakresie 0,1 – 500.": (
+        "Speed must be between 0.1 and 500.",
+        "Częstotliwość musi być w zakresie 0,1 – 500.",
+        "La fréquence doit être comprise entre 0,1 et 500.",
+        "La frecuencia debe estar entre 0,1 y 500.",
+        "Частота должна быть от 0,1 до 500."),
+    "Limit kliknięć: liczba całkowita (0 = bez limitu).": (
+        "Click limit: whole number (0 = unlimited).",
+        "Limit kliknięć: liczba całkowita (0 = bez limitu).",
+        "Limite de clics : nombre entier (0 = illimité).",
+        "Límite de clics: número entero (0 = ilimitado).",
+        "Лимит кликов: целое число (0 = без ограничений)."),
+    "Limit czasu: np. 90, 5m, 1h30m lub 1:30 (0 = bez limitu).": (
+        "Time limit: e.g. 90, 5m, 1h30m or 1:30 (0 = unlimited).",
+        "Limit czasu: np. 90, 5m, 1h30m lub 1:30 (0 = bez limitu).",
+        "Durée : ex. 90, 5m, 1h30m ou 1:30 (0 = illimité).",
+        "Duración: p. ej. 90, 5m, 1h30m o 1:30 (0 = ilimitado).",
+        "Лимит времени: напр. 90, 5m, 1h30m или 1:30 (0 = без ограничений)."),
+    "Losowość: liczba całkowita 0 – 90 (%).": (
+        "Jitter: whole number from 0 to 90 (%).",
+        "Losowość: liczba całkowita 0 – 90 (%).",
+        "Variation : nombre entier de 0 à 90 (%).",
+        "Variación: número entero de 0 a 90 (%).",
+        "Случайность: целое число от 0 до 90 (%)."),
+    "Powtórzenia: liczba całkowita (0 = bez końca).": (
+        "Repeats: whole number (0 = forever).",
+        "Powtórzenia: liczba całkowita (0 = bez końca).",
+        "Répétitions : nombre entier (0 = sans fin).",
+        "Repeticiones: número entero (0 = indefinidas).",
+        "Повторы: целое число (0 = бесконечно)."),
+    "Przerwa po cyklu: 0 – 60000 ms.": (
+        "Pause between cycles: 0–60000 ms.",
+        "Przerwa po cyklu: 0 – 60000 ms.",
+        "Pause entre les cycles : 0–60000 ms.",
+        "Pausa entre ciclos: 0–60000 ms.",
+        "Пауза между циклами: 0–60000 мс."),
+    "Zapisz bieżące ustawienia jako nowy profil…": (
+        "Save current settings as a new profile…",
+        "Zapisz bieżące ustawienia jako nowy profil…",
+        "Enregistrer les réglages actuels comme nouveau profil…",
+        "Guardar la configuración actual como perfil nuevo…",
+        "Сохранить текущие настройки как новый профиль…"),
+    "Zapisz zmiany w „{profile}”": (
+        "Save changes to “{profile}”", "Zapisz zmiany w „{profile}”",
+        "Enregistrer les modifications de « {profile} »",
+        "Guardar cambios en «{profile}»", "Сохранить изменения в «{profile}»"),
+    "Usuń profil „{profile}”": (
+        "Delete profile “{profile}”", "Usuń profil „{profile}”",
+        "Supprimer le profil « {profile} »", "Eliminar perfil «{profile}»",
+        "Удалить профиль «{profile}»"),
+    "Wczytano profil „{name}”.":
+        ("Loaded profile “{name}”.", "Wczytano profil „{name}”.",
+         "Profil « {name} » chargé.", "Perfil «{name}» cargado.",
+         "Профиль «{name}» загружен."),
+    "Zapisano profil „{name}”.":
+        ("Saved profile “{name}”.", "Zapisano profil „{name}”.",
+         "Profil « {name} » enregistré.", "Perfil «{name}» guardado.",
+         "Профиль «{name}» сохранён."),
+    "Zaktualizowano profil „{name}”.":
+        ("Updated profile “{name}”.", "Zaktualizowano profil „{name}”.",
+         "Profil « {name} » mis à jour.", "Perfil «{name}» actualizado.",
+         "Профиль «{name}» обновлён."),
+    "Usunięto profil „{name}”.":
+        ("Deleted profile “{name}”.", "Usunięto profil „{name}”.",
+         "Profil « {name} » supprimé.", "Perfil «{name}» eliminado.",
+         "Профиль «{name}» удалён."),
+    "Nowy profil": ("New profile", "Nowy profil", "Nouveau profil",
+                    "Perfil nuevo", "Новый профиль"),
+    "Nazwa profilu": ("Profile name", "Nazwa profilu", "Nom du profil",
+                      "Nombre del perfil", "Название профиля"),
+    "Zapisz": ("Save", "Zapisz", "Enregistrer", "Guardar", "Сохранить"),
+    "Anuluj": ("Cancel", "Anuluj", "Annuler", "Cancelar", "Отмена"),
+    "X {x} · Y {y}   —   ustaw": (
+        "X {x} · Y {y}   —   set", "X {x} · Y {y}   —   ustaw",
+        "X {x} · Y {y}   —   définir", "X {x} · Y {y}   —   fijar",
+        "X {x} · Y {y}   —   задать"),
+    "{window}   —   wybierz": (
+        "{window}   —   choose", "{window}   —   wybierz",
+        "{window}   —   choisir", "{window}   —   elegir",
+        "{window}   —   выбрать"),
+    "Najedź kursorem na miejsce, w które mam klikać…": (
+        "Move the cursor to where clicks should land…",
+        "Najedź kursorem na miejsce, w które mam klikać…",
+        "Placez le curseur à l'endroit où cliquer…",
+        "Coloca el cursor donde deben hacerse los clics…",
+        "Наведите курсор на место для щелчков…"),
+    "Przełącz się na okno docelowe (np. grę lub przeglądarkę)…": (
+        "Switch to the target window (e.g. a game or browser)…",
+        "Przełącz się na okno docelowe (np. grę lub przeglądarkę)…",
+        "Passez à la fenêtre cible (jeu ou navigateur, par ex.)…",
+        "Cambia a la ventana de destino (p. ej., un juego o navegador)…",
+        "Переключитесь на целевое окно (например, игру или браузер)…"),
+    "Zapisano punkt: X {x}, Y {y}.": (
+        "Point saved: X {x}, Y {y}.", "Zapisano punkt: X {x}, Y {y}.",
+        "Point enregistré : X {x}, Y {y}.", "Punto guardado: X {x}, Y {y}.",
+        "Точка сохранена: X {x}, Y {y}."),
+    "Nie wybrano okna – przełącz się na inny program niż FastClicker.": (
+        "No window selected—switch to an app other than FastClicker.",
+        "Nie wybrano okna – przełącz się na inny program niż FastClicker.",
+        "Aucune fenêtre choisie : passez à une autre application que FastClicker.",
+        "No se seleccionó ninguna ventana: cambia a otra aplicación.",
+        "Окно не выбрано — переключитесь на приложение, отличное от FastClicker."),
+    "Wybrano program: {name}.": (
+        "Selected application: {name}.", "Wybrano program: {name}.",
+        "Application sélectionnée : {name}.", "Aplicación seleccionada: {name}.",
+        "Выбрано приложение: {name}."),
+    "Wybieram za {n}…": ("Selecting in {n}…", "Wybieram za {n}…",
+                         "Sélection dans {n}…", "Seleccionando en {n}…",
+                         "Выбор через {n}…"),
+    "■  Zakończ  (F8)": ("■  Stop  (F8)", "■  Zakończ  (F8)",
+                        "■  Arrêter  (F8)", "■  Terminar  (F8)",
+                        "■  Завершить  (F8)"),
+    "●  Nagrywaj  (F8)": ("●  Record  (F8)", "●  Nagrywaj  (F8)",
+                         "●  Enregistrer  (F8)", "●  Grabar  (F8)",
+                         "●  Запись  (F8)"),
+    "{steps} kroków · {seconds:.1f} s": (
+        "{steps} steps · {seconds:.1f} s", "{steps} kroków · {seconds:.1f} s",
+        "{steps} étapes · {seconds:.1f} s", "{steps} pasos · {seconds:.1f} s",
+        "{steps} шагов · {seconds:.1f} с"),
+    "brak": ("none", "brak", "aucun", "ninguno", "нет"),
+    "● Nagrywam… klikaj w innych oknach. F8 = koniec nagrania.": (
+        "● Recording… click in other windows. F8 = stop.",
+        "● Nagrywam… klikaj w innych oknach. F8 = koniec nagrania.",
+        "● Enregistrement… cliquez dans d'autres fenêtres. F8 = arrêter.",
+        "● Grabando… haz clic en otras ventanas. F8 = terminar.",
+        "● Запись… щёлкайте в других окнах. F8 — завершить."),
+    "Zapisano makro: {steps} kroków. Włączone – naciśnij START.": (
+        "Macro saved: {steps} steps. Enabled—press START.",
+        "Zapisano makro: {steps} kroków. Włączone – naciśnij START.",
+        "Macro enregistrée : {steps} étapes. Activée — appuyez sur START.",
+        "Macro guardada: {steps} pasos. Activada: pulsa START.",
+        "Макрос сохранён: {steps} шагов. Включён — нажмите START."),
+    "Nie nagrano żadnych kliknięć (kliknięcia w oknie FastClicker są pomijane).": (
+        "No clicks recorded (clicks inside FastClicker are ignored).",
+        "Nie nagrano żadnych kliknięć (kliknięcia w oknie FastClicker są pomijane).",
+        "Aucun clic enregistré (ceux dans FastClicker sont ignorés).",
+        "No se grabaron clics (se ignoran los clics dentro de FastClicker).",
+        "Клики не записаны (клики в окне FastClicker игнорируются)."),
+    "Makro wyczyszczone.": ("Macro cleared.", "Makro wyczyszczone.",
+                            "Macro effacée.", "Macro borrada.", "Макрос очищен."),
+    "Naciśnij klawisz…": ("Press a key…", "Naciśnij klawisz…",
+                          "Appuyez sur une touche…", "Pulsa una tecla…",
+                          "Нажмите клавишу…"),
+    "Naciśnij klawisz lub przycisk myszy (Esc = anuluj).": (
+        "Press a key or mouse button (Esc = cancel).",
+        "Naciśnij klawisz lub przycisk myszy (Esc = anuluj).",
+        "Appuyez sur une touche ou un bouton (Échap = annuler).",
+        "Pulsa una tecla o botón del ratón (Esc = cancelar).",
+        "Нажмите клавишу или кнопку мыши (Esc — отмена)."),
+    "F8 jest zarezerwowany do nagrywania makr – wybierz inny klawisz.": (
+        "F8 is reserved for macro recording—choose another key.",
+        "F8 jest zarezerwowany do nagrywania makr – wybierz inny klawisz.",
+        "F8 est réservé à l'enregistrement des macros : choisissez une autre touche.",
+        "F8 está reservado para grabar macros: elige otra tecla.",
+        "F8 используется для записи макросов — выберите другую клавишу."),
+    "Ten przycisk jest używany do klikania – wybierz inny.": (
+        "That button is used for clicking—choose another.",
+        "Ten przycisk jest używany do klikania – wybierz inny.",
+        "Ce bouton sert aux clics : choisissez-en un autre.",
+        "Ese botón se usa para hacer clic: elige otro.",
+        "Эта кнопка используется для кликов — выберите другую."),
+    "Popraw ustawienia (pola na czerwono).": (
+        "Correct the settings highlighted in red.",
+        "Popraw ustawienia (pola na czerwono).",
+        "Corrigez les réglages indiqués en rouge.",
+        "Corrige la configuración marcada en rojo.",
+        "Исправьте настройки, отмеченные красным."),
+    "Makro jest puste – nagraj je (zakładka Makro, F8).": (
+        "The macro is empty—record one (Macro tab, F8).",
+        "Makro jest puste – nagraj je (zakładka Makro, F8).",
+        "La macro est vide : enregistrez-en une (onglet Macro, F8).",
+        "La macro está vacía: grábala (pestaña Macro, F8).",
+        "Макрос пуст — запишите его (вкладка «Макрос», F8)."),
+    "Wybierz okno w zakładce „Cel i limity”.": (
+        "Select a window in the Target & limits tab.",
+        "Wybierz okno w zakładce „Cel i limity”.",
+        "Choisissez une fenêtre dans l'onglet Cible et limites.",
+        "Selecciona una ventana en Objetivo y límites.",
+        "Выберите окно на вкладке «Цель и лимиты»."),
+    "Naciśnij {key}, aby włączyć / wyłączyć klikanie.": (
+        "Press {key} to start / stop clicking.",
+        "Naciśnij {key}, aby włączyć / wyłączyć klikanie.",
+        "Appuyez sur {key} pour démarrer / arrêter les clics.",
+        "Pulsa {key} para iniciar / detener los clics.",
+        "Нажмите {key}, чтобы включить / выключить клики."),
+    "Klikanie trwa, dopóki trzymasz {key}.": (
+        "Clicking continues while you hold {key}.",
+        "Klikanie trwa, dopóki trzymasz {key}.",
+        "Les clics continuent tant que vous maintenez {key}.",
+        "Los clics continúan mientras mantengas {key}.",
+        "Клики продолжаются, пока вы удерживаете {key}."),
+    "Klawisz startu nie może być tym samym przyciskiem, który klika.": (
+        "The start key cannot be the mouse button being clicked.",
+        "Klawisz startu nie może być tym samym przyciskiem, który klika.",
+        "La touche de démarrage ne peut pas être le bouton cliqué.",
+        "La tecla de inicio no puede ser el botón que hace clic.",
+        "Клавиша запуска не может совпадать с используемой кнопкой мыши."),
+    "Naciśnij klawisz": ("Press a key", "Naciśnij klawisz",
+                         "Appuyez sur une touche", "Pulsa una tecla",
+                         "Нажмите клавишу"),
+    "Start za {n}…  (kliknij, aby anulować)": (
+        "Starting in {n}… (click to cancel)",
+        "Start za {n}…  (kliknij, aby anulować)",
+        "Démarrage dans {n}… (cliquez pour annuler)",
+        "Inicio en {n}… (haz clic para cancelar)",
+        "Запуск через {n}… (нажмите, чтобы отменить)"),
+    "START": ("START", "START", "DÉMARRER", "INICIAR", "СТАРТ"),
+    "START (po 3 s)": ("START (in 3 s)", "START (po 3 s)",
+                       "DÉMARRER (dans 3 s)", "INICIAR (en 3 s)",
+                       "СТАРТ (через 3 с)"),
+    "STOP": ("STOP", "STOP", "ARRÊTER", "DETENER", "СТОП"),
+    "Najpierw zakończ nagrywanie (F8).": (
+        "Stop recording first (F8).", "Najpierw zakończ nagrywanie (F8).",
+        "Arrêtez d'abord l'enregistrement (F8).",
+        "Termina primero la grabación (F8).", "Сначала завершите запись (F8)."),
+    "Nie udało się utworzyć ikony w zasobniku.": (
+        "Could not create the system tray icon.",
+        "Nie udało się utworzyć ikony w zasobniku.",
+        "Impossible de créer l'icône de la zone de notification.",
+        "No se pudo crear el icono de la bandeja del sistema.",
+        "Не удалось создать значок в области уведомлений."),
+    "Pokaż okno": ("Show window", "Pokaż okno", "Afficher la fenêtre",
+                   "Mostrar ventana", "Показать окно"),
+    "Start / Stop": ("Start / Stop", "Start / Stop", "Démarrer / arrêter",
+                     "Iniciar / detener", "Старт / стоп"),
+    "Zakończ": ("Quit", "Zakończ", "Quitter", "Salir", "Выход"),
+    "Osiągnięto limit {limit} kliknięć.": (
+        "Reached the limit of {limit} clicks.",
+        "Osiągnięto limit {limit} kliknięć.",
+        "Limite de {limit} clics atteinte.",
+        "Se alcanzó el límite de {limit} clics.",
+        "Достигнут лимит в {limit} кликов."),
+    "Upłynął limit czasu ({duration}).": (
+        "Time limit reached ({duration}).",
+        "Upłynął limit czasu ({duration}).",
+        "Durée maximale atteinte ({duration}).",
+        "Se alcanzó el límite de tiempo ({duration}).",
+        "Достигнут лимит времени ({duration})."),
+    "Makro odtworzone {repeats} razy.": (
+        "Macro played {repeats} times.",
+        "Makro odtworzone {repeats} razy.",
+        "Macro exécutée {repeats} fois.",
+        "Macro reproducida {repeats} veces.",
+        "Макрос воспроизведён {repeats} раз."),
+    "Zakończono.": ("Finished.", "Zakończono.", "Terminé.", "Finalizado.",
+                    "Завершено."),
+    "Błąd: {error}": ("Error: {error}", "Błąd: {error}",
+                      "Erreur : {error}", "Error: {error}",
+                      "Ошибка: {error}"),
+    "Awaryjny STOP: kursor w rogu ekranu.": (
+        "Emergency STOP: cursor moved to the screen corner.",
+        "Awaryjny STOP: kursor w rogu ekranu.",
+        "ARRÊT d'urgence : curseur déplacé dans un coin de l'écran.",
+        "PARADA de emergencia: cursor en una esquina de la pantalla.",
+        "Аварийный СТОП: курсор в углу экрана."),
+    "Nagrywam…": ("Recording…", "Nagrywam…", "Enregistrement…",
+                  "Grabando…", "Запись…"),
+    "Pauza – inne okno": ("Paused—another window", "Pauza – inne okno",
+                          "En pause — autre fenêtre", "En pausa: otra ventana",
+                          "Пауза — другое окно"),
+    "Makro…": ("Macro…", "Makro…", "Macro…", "Macro…", "Макрос…"),
+    "Klikam…": ("Clicking…", "Klikam…", "Clic…", "Haciendo clic…", "Кликаю…"),
+    "FastClicker • klika": ("FastClicker • clicking", "FastClicker • klika",
+                            "FastClicker • clic", "FastClicker • haciendo clic",
+                            "FastClicker • кликает"),
+    "limit": ("limit", "limit", "limite", "límite", "лимит"),
+    "time": ("time", "czas", "durée", "tiempo", "время"),
+    "repeats": ("repeats", "powtórzenia", "répétitions", "repeticiones",
+                "повторы"),
+    "Wymagana aktualizacja": ("Update required", "Wymagana aktualizacja",
+                              "Mise à jour requise", "Actualización necesaria",
+                              "Требуется обновление"),
+    "Dostępna jest wersja {version} (Twoja: {current}). Aby dalej korzystać z FastClickera, zainstaluj aktualizację – to potrwa chwilę.": (
+        "Version {version} is available (yours: {current}). Install the update to keep using FastClicker; it will only take a moment.",
+        "Dostępna jest wersja {version} (Twoja: {current}). Aby dalej korzystać z FastClickera, zainstaluj aktualizację – to potrwa chwilę.",
+        "La version {version} est disponible (la vôtre : {current}). Installez la mise à jour pour continuer à utiliser FastClicker.",
+        "La versión {version} está disponible (la tuya: {current}). Instala la actualización para seguir usando FastClicker.",
+        "Доступна версия {version} (у вас: {current}). Установите обновление, чтобы продолжить пользоваться FastClicker."),
+    "Aktualizuj teraz": ("Update now", "Aktualizuj teraz", "Mettre à jour",
+                         "Actualizar ahora", "Обновить"),
+    "Zamknij program": ("Exit application", "Zamknij program",
+                        "Fermer l'application", "Cerrar programa",
+                        "Закрыть программу"),
+    "Uruchomiono ze źródeł – pobierz instalator ze strony wydania.": (
+        "Running from source—download the installer from the release page.",
+        "Uruchomiono ze źródeł – pobierz instalator ze strony wydania.",
+        "Lancement depuis les sources : téléchargez l'installateur sur la page de version.",
+        "Ejecutado desde el código fuente: descarga el instalador de la versión.",
+        "Запущено из исходников — скачайте установщик со страницы релиза."),
+    "Pobieranie…": ("Downloading…", "Pobieranie…", "Téléchargement…",
+                    "Descargando…", "Загрузка…"),
+    "Pobieranie aktualizacji…": ("Downloading update…",
+                                 "Pobieranie aktualizacji…",
+                                 "Téléchargement de la mise à jour…",
+                                 "Descargando actualización…",
+                                 "Загрузка обновления…"),
+    "Spróbuj ponownie": ("Try again", "Spróbuj ponownie", "Réessayer",
+                         "Intentar de nuevo", "Повторить"),
+    "Nie udało się zaktualizować ({reason}). Możesz też pobrać instalator ręcznie: {url}": (
+        "Update failed ({reason}). You can download the installer manually: {url}",
+        "Nie udało się zaktualizować ({reason}). Możesz też pobrać instalator ręcznie: {url}",
+        "Échec de la mise à jour ({reason}). Vous pouvez télécharger l'installateur : {url}",
+        "Error al actualizar ({reason}). También puedes descargar el instalador: {url}",
+        "Не удалось обновить ({reason}). Установщик можно скачать вручную: {url}"),
+    "Uruchamianie instalatora…": ("Starting installer…",
+                                  "Uruchamianie instalatora…",
+                                  "Lancement de l'installateur…",
+                                  "Iniciando instalador…",
+                                  "Запуск установщика…"),
+    "wydanie nie zawiera sumy kontrolnej SHA-256": (
+        "The release does not provide a SHA-256 checksum.",
+        "wydanie nie zawiera sumy kontrolnej SHA-256",
+        "La version ne fournit pas de somme SHA-256.",
+        "La versión no incluye una suma SHA-256.",
+        "В релизе отсутствует контрольная сумма SHA-256."),
+    "suma kontrolna pliku jest niepoprawna": (
+        "The file checksum is invalid.",
+        "suma kontrolna pliku jest niepoprawna",
+        "La somme de contrôle du fichier est invalide.",
+        "La suma de comprobación del archivo no es válida.",
+        "Контрольная сумма файла неверна."),
+}
 
 
 def _is_int(v):
@@ -436,6 +1006,9 @@ def load_settings():
         data = {}
     s = sanitize_click(data)
     s.update(UI_DEFAULTS)
+    language = data.get("language")
+    if isinstance(language, str) and language in LANGUAGE_CODES:
+        s["language"] = language
     for k in ("topmost", "tray", "sound", "failsafe", "compact"):
         if k in data:
             s[k] = bool(data[k])
@@ -490,8 +1063,10 @@ class TrayIcon:
     Dziala we wlasnym watku z ukrytym oknem komunikatow."""
     WM_TRAY, WM_ADD, WM_DEL, WM_BALLOON = 0x8001, 0x8002, 0x8003, 0x8004
 
-    def __init__(self, on_event):
+    def __init__(self, on_event, labels=None):
         self.on_event = on_event  # on_event("show"|"toggle"|"quit")
+        self.labels = labels or {
+            "show": "Show window", "toggle": "Start / Stop", "quit": "Quit"}
         self.hwnd = None
         self.hicon = None
         self.tip = "FastClicker"
@@ -607,10 +1182,10 @@ class TrayIcon:
     def _menu(self):
         u = self.u
         hmenu = u.CreatePopupMenu()
-        u.AppendMenuW(hmenu, 0, 1, "Pokaż okno")
-        u.AppendMenuW(hmenu, 0, 2, "Start / Stop")
+        u.AppendMenuW(hmenu, 0, 1, self.labels["show"])
+        u.AppendMenuW(hmenu, 0, 2, self.labels["toggle"])
         u.AppendMenuW(hmenu, 0x800, 0, None)  # separator
-        u.AppendMenuW(hmenu, 0, 3, "Zakończ")
+        u.AppendMenuW(hmenu, 0, 3, self.labels["quit"])
         pt = wt.POINT()
         u.GetCursorPos(ctypes.byref(pt))
         u.SetForegroundWindow(self.hwnd)
@@ -704,6 +1279,11 @@ class FlatButton(tk.Label):
 class App:
     def __init__(self):
         s = load_settings()
+        stored_language = s.get("language")
+        self.language = (
+            stored_language
+            if isinstance(stored_language, str)
+            and stored_language in LANGUAGE_CODES else "en")
         self.theme = s["theme"]
         self.theme_eff = resolve_theme(self.theme)
         apply_theme(self.theme_eff)
@@ -800,6 +1380,9 @@ class App:
     def S(self, x):
         return int(x * self.k)
 
+    def t(self, source, **values):
+        return localized(self.language, source, **values)
+
     # ------------------------------------------------ zapis / profile ---
     def snapshot(self):
         d = {k: self.v[k].get() for k in STR_PARSERS}
@@ -826,6 +1409,7 @@ class App:
             macro=self.macro, profiles=self.profiles, profile=self.profile,
             topmost=self.topmost, tray=self.tray_enabled, sound=self.sound,
             failsafe=self.failsafe, theme=self.theme, compact=self.compact,
+            language=self.language,
             x=self.root.winfo_x(), y=self.root.winfo_y())
         try:
             os.makedirs(SETTINGS_DIR, exist_ok=True)
@@ -860,7 +1444,13 @@ class App:
             self._icon_key = key
             self.root.iconphoto(True, self._icon)
         except tk.TclError:
+            return
+        try:
+            self.root.iconbitmap(theme_icon_path(key))
+        except (OSError, ValueError, tk.TclError):
             pass
+        if getattr(self, "in_tray", False) and self.tray is not None:
+            self.tray.add(self.window_hicon(), "FastClicker")
 
     def prepare_icon_transition(self, old_key, new_key):
         try:
@@ -993,7 +1583,7 @@ class App:
             tk.Label(head, text="Clicker", bg=BG, fg=ACCENT,
                      font=(FONT, 20, "bold")).pack(side="left")
         else:
-            tk.Label(head, text="Profil", bg=BG, fg=MUTED,
+            tk.Label(head, text=self.t("Profil"), bg=BG, fg=MUTED,
                      font=(FONT, 9, "bold")).pack(side="left")
         self.profile_btn = self.small_button(head, "", self.open_profile_menu)
         self.profile_btn.pack(side="right")
@@ -1009,7 +1599,7 @@ class App:
         self.dot_id = self.dot.create_oval(1, 1, S(11), S(11), fill=MUTED,
                                            outline="")
         self.dot.pack(side="left")
-        self.status = tk.Label(top, text="Gotowy", bg=CARD, fg=MUTED,
+        self.status = tk.Label(top, text=self.t("Gotowy"), bg=CARD, fg=MUTED,
                                font=(FONT, 10, "bold"))
         self.status.pack(side="left", padx=S(8))
         count_txt = f"{self.count:,}".replace(",", " ")
@@ -1024,15 +1614,17 @@ class App:
             self.counter = tk.Label(sc, text=count_txt, bg=CARD, fg=TEXT,
                                     font=(FONT, 34, "bold"))
             self.counter.pack(pady=(S(2), 0))
-            self.stats = tk.Label(sc, text="kliknięć", bg=CARD, fg=MUTED,
+            self.stats = tk.Label(sc, text=self.t("kliknięć"), bg=CARD, fg=MUTED,
                                   font=(FONT, 9))
             self.stats.pack(pady=(0, S(14)))
 
         # zakladki
         if self.tab not in ("click", "target", "macro", "opts"):
             self.tab = "click"
-        Segmented(main, [("click", "Klikanie"), ("target", "Cel i limity"),
-                         ("macro", "Makro"), ("opts", "Opcje")],
+        Segmented(main, [("click", self.t("Klikanie")),
+                         ("target", self.t("Cel i limity")),
+                         ("macro", self.t("Makro")),
+                         ("opts", self.t("Opcje"))],
                   self.tab, self.show_tab, self.k,
                   stretch=True).pack(fill="x", pady=(0, gap))
         holder = tk.Frame(main, bg=BG)
@@ -1051,7 +1643,7 @@ class App:
         self.tabs[self.tab].tkraise()
 
         # glowny przycisk
-        self.main_btn = FlatButton(main, "START", self.on_main_button,
+        self.main_btn = FlatButton(main, self.t("START"), self.on_main_button,
                                    ACCENT, ACCENT_HI,
                                    font=(FONT, 11 if c else 12, "bold"),
                                    pady=S(8 if c else 12))
@@ -1070,26 +1662,28 @@ class App:
     def build_tab_click(self, f):
         card = self.card(f, 0)
         self.pad(card)
-        self.make_entry(self.row(card, "Kliknięć na sekundę",
-                                 "ułamki dozwolone, np. 0,5"), "cps")
-        self.make_entry(self.row(card, "Losowość czasu (±%)",
-                                 "0 = idealnie równo"), "jitter")
+        self.make_entry(self.row(card, self.t("Kliknięć na sekundę"),
+                                 self.t("ułamki dozwolone, np. 0,5")), "cps")
+        self.make_entry(self.row(card, self.t("Losowość czasu (±%)"),
+                                 self.t("0 = idealnie równo")), "jitter")
         self.burst_seg = self.seg_row(
-            card, "Kliknięć w serii",
+            card, self.t("Kliknięć w serii"),
             [(1, "1×"), (2, "2×"), (3, "3×")],
             self.burst, self.set_burst,
-            "2× = podwójne, 3× = potrójne kliknięcie")
+            self.t("2× = podwójne, 3× = potrójne kliknięcie"))
         self.btn_seg = self.seg_row(
-            card, "Przycisk myszy",
-            [("left", "Lewy"), ("middle", "Środk."), ("right", "Prawy")],
+            card, self.t("Przycisk myszy"),
+            [("left", self.t("Lewy")), ("middle", self.t("Środk.")),
+             ("right", self.t("Prawy"))],
             self.button, self.set_button)
         self.key_btn = self.small_button(
-            self.row(card, "Klawisz startu"), vk_name(self.trigger_vk),
+            self.row(card, self.t("Klawisz startu")),
+            vk_name(self.trigger_vk, self.language),
             self.begin_capture)
         self.key_btn.pack()
         self.mode_seg = self.seg_row(
-            card, "Tryb", [("toggle", "Przełącznik"),
-                           ("hold", "Przytrzymanie")],
+            card, self.t("Tryb"), [("toggle", self.t("Przełącznik")),
+                                   ("hold", self.t("Przytrzymanie"))],
             self.mode, self.set_mode)
         self.pad(card)
 
@@ -1097,25 +1691,26 @@ class App:
     def build_tab_target(self, f):
         card = self.card(f, 0)
         self.pad(card)
-        self.make_entry(self.row(card, "Zatrzymaj po kliknięciach",
-                                 "0 = bez limitu"), "limit")
-        self.make_entry(self.row(card, "Zatrzymaj po czasie",
-                                 "np. 90, 5m, 1h30m (0 = bez)"), "duration")
+        self.make_entry(self.row(card, self.t("Zatrzymaj po kliknięciach"),
+                                 self.t("0 = bez limitu")), "limit")
+        self.make_entry(self.row(card, self.t("Zatrzymaj po czasie"),
+                                 self.t("np. 90, 5m, 1h30m (0 = bez)")),
+                        "duration")
         self.point_seg = self.seg_row(
-            card, "Klikaj w jednym punkcie",
-            [("off", "Wył."), ("on", "Wł.")],
+            card, self.t("Klikaj w jednym punkcie"),
+            [("off", self.t("Wył.")), ("on", self.t("Wł."))],
             "on" if self.use_point else "off", self.set_use_point,
-            "kursor wraca na punkt przy każdym kliknięciu")
+            self.t("kursor wraca na punkt przy każdym kliknięciu"))
         self.point_btn = self.small_button(
-            self.row(card, "Punkt"), "", lambda: self.start_pick("point"))
+            self.row(card, self.t("Punkt")), "", lambda: self.start_pick("point"))
         self.point_btn.pack()
         self.window_seg = self.seg_row(
-            card, "Tylko w wybranym oknie",
-            [("off", "Wył."), ("on", "Wł.")],
+            card, self.t("Tylko w wybranym oknie"),
+            [("off", self.t("Wył.")), ("on", self.t("Wł."))],
             "on" if self.use_window else "off", self.set_use_window,
-            "w innych oknach klikanie robi pauzę")
+            self.t("w innych oknach klikanie robi pauzę"))
         self.win_btn = self.small_button(
-            self.row(card, "Okno (program)"), "",
+            self.row(card, self.t("Okno (program)")), "",
             lambda: self.start_pick("window"))
         self.win_btn.pack()
         self.refresh_pick_buttons()
@@ -1126,23 +1721,25 @@ class App:
         card = self.card(f, 0)
         self.pad(card)
         self.macro_seg = self.seg_row(
-            card, "Użyj makra zamiast klikania",
-            [("off", "Wył."), ("on", "Wł.")],
+            card, self.t("Użyj makra zamiast klikania"),
+            [("off", self.t("Wył.")), ("on", self.t("Wł."))],
             "on" if self.use_macro else "off", self.set_use_macro,
-            "odtwarza nagrane kliknięcia w pętli")
+            self.t("odtwarza nagrane kliknięcia w pętli"))
         self.rec_btn = self.small_button(
-            self.row(card, "Nagrywanie", "klawisz F8 też włącza / kończy"),
+            self.row(card, self.t("Nagrywanie"),
+                     self.t("klawisz F8 też włącza / kończy")),
             "", self.toggle_record)
         self.rec_btn.pack()
-        right = self.row(card, "Zapisane makro")
+        right = self.row(card, self.t("Zapisane makro"))
         self.macro_info = tk.Label(right, text="", bg=CARD, fg=MUTED,
                                    font=(FONT, 9))
         self.macro_info.pack(side="left", padx=(0, self.S(8)))
-        self.small_button(right, "Wyczyść", self.clear_macro).pack(side="left")
-        self.make_entry(self.row(card, "Powtórzenia makra",
-                                 "0 = bez końca"), "repeats")
-        self.make_entry(self.row(card, "Przerwa po cyklu (ms)",
-                                 "pauza między powtórzeniami"), "gap")
+        self.small_button(right, self.t("Wyczyść"), self.clear_macro).pack(
+            side="left")
+        self.make_entry(self.row(card, self.t("Powtórzenia makra"),
+                                 self.t("0 = bez końca")), "repeats")
+        self.make_entry(self.row(card, self.t("Przerwa po cyklu (ms)"),
+                                 self.t("pauza między powtórzeniami")), "gap")
         self.refresh_macro_ui()
         self.pad(card)
 
@@ -1151,7 +1748,7 @@ class App:
         S = self.S
         card = self.card(f, 0)
         self.pad(card)
-        sw_row = self.row(card, "Motyw")
+        sw_row = self.row(card, self.t("Motyw"))
         for key in ["auto"] + list(THEMES):
             cv = tk.Canvas(sw_row, width=S(24), height=S(24), bg=CARD,
                            highlightthickness=0, cursor="hand2")
@@ -1173,31 +1770,95 @@ class App:
             cv._noanim = True  # kolka podgladu motywow nie sa animowane
             cv.pack(side="left", padx=S(1))
             cv.bind("<Button-1>", lambda _e, k=key: self.set_theme(k))
-        self.seg_row(card, "Układ", [("normal", "Normalny"),
-                                     ("compact", "Kompaktowy")],
+        self.seg_row(card, self.t("Układ"),
+                     [("normal", self.t("Normalny")),
+                      ("compact", self.t("Kompaktowy"))],
                      "compact" if self.compact else "normal", self.set_layout)
-        onoff = [("off", "Wył."), ("on", "Wł.")]
-        self.seg_row(card, "Zawsze na wierzchu", onoff,
+        onoff = [("off", self.t("Wył.")), ("on", self.t("Wł."))]
+        language_row = self.row(card, self.t("Język"))
+        self.language_btn = self.small_button(
+            language_row, LANGUAGE_NAMES[self.language],
+            self.open_language_menu)
+        self.language_btn.pack()
+        self.seg_row(card, self.t("Zawsze na wierzchu"), onoff,
                      "on" if self.topmost else "off", self.set_topmost)
-        self.seg_row(card, "Minimalizuj do zasobnika", onoff,
+        self.seg_row(card, self.t("Minimalizuj do zasobnika"), onoff,
                      "on" if self.tray_enabled else "off", self.set_tray,
-                     "program zostaje przy zegarze")
-        self.seg_row(card, "Dźwięk po zakończeniu", onoff,
+                     self.t("program zostaje przy zegarze"))
+        self.seg_row(card, self.t("Dźwięk po zakończeniu"), onoff,
                      "on" if self.sound else "off", self.set_sound)
-        self.seg_row(card, "Awaryjny STOP", onoff,
+        self.seg_row(card, self.t("Awaryjny STOP"), onoff,
                      "on" if self.failsafe else "off", self.set_failsafe,
-                     "kursor w lewym górnym rogu ekranu")
-        about = self.row(card, "O programie", f"FastClicker {APP_VERSION}")
-        self.small_button(about, "Licencja", lambda: webbrowser.open(
-            REPO_URL + "/blob/main/LICENSE.txt")).pack(side="left",
-                                                       padx=(0, S(6)))
-        self.small_button(about, "Prywatność", lambda: webbrowser.open(
+                     self.t("kursor w lewym górnym rogu ekranu"))
+        about = self.row(card, self.t("O programie"),
+                         f"FastClicker {APP_VERSION}")
+        self.small_button(about, self.t("Licencja"),
+                          self.show_license).pack(side="left",
+                                                  padx=(0, S(6)))
+        self.small_button(about, self.t("Prywatność"), lambda: webbrowser.open(
             REPO_URL + "/blob/main/PRIVACY.md")).pack(side="left")
         self.pad(card)
 
     def show_tab(self, key):
         self.tab = key
         self.tabs[key].tkraise()
+
+    def open_language_menu(self):
+        menu = tk.Menu(self.root, tearoff=0, bg=CARD, fg=TEXT,
+                       activebackground=ACCENT, activeforeground="#ffffff",
+                       bd=0, relief="flat", font=(FONT, 9))
+        for code in LANGUAGE_CODES:
+            mark = "✓  " if code == self.language else "      "
+            menu.add_command(
+                label=mark + LANGUAGE_NAMES[code],
+                command=lambda selected=code: self.set_language(selected))
+        x = self.language_btn.winfo_rootx()
+        y = self.language_btn.winfo_rooty() + self.language_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def show_license(self):
+        path = resource_path(os.path.join(
+            "licenses", f"LICENSE.{self.language}.txt"))
+        try:
+            with open(path, encoding="utf-8-sig") as license_file:
+                content = license_file.read()
+        except OSError as error:
+            self.update_hint(self.t(
+                "Nie można otworzyć licencji: {error}", error=error), RED)
+            return
+        top = tk.Toplevel(self.root)
+        top.title(self.t("Licencja"))
+        top.configure(bg=BG)
+        top.transient(self.root)
+        top.geometry(f"{self.S(560)}x{self.S(480)}")
+        body = tk.Frame(top, bg=CARD)
+        body.pack(fill="both", expand=True, padx=self.S(16), pady=self.S(16))
+        content_box = tk.Frame(body, bg=FIELD)
+        content_box.pack(fill="both", expand=True)
+        text = tk.Text(content_box, wrap="word", bg=FIELD, fg=TEXT,
+                       relief="flat", bd=0, font=(FONT, 9),
+                       padx=self.S(10), pady=self.S(10))
+        scrollbar = tk.Scrollbar(content_box, command=text.yview)
+        text.configure(yscrollcommand=scrollbar.set)
+        text.insert("1.0", content)
+        text.configure(state="disabled")
+        text.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        FlatButton(body, self.t("Zamknij"), top.destroy, FIELD, BORDER,
+                   fg=TEXT, pady=self.S(7), font=(FONT, 9, "bold")).pack(
+            fill="x", pady=(self.S(10), 0))
+        top.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width()
+                                       - top.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height()
+                                       - top.winfo_height()) // 2
+        top.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        self.set_titlebar(user32.GetParent(top.winfo_id()))
+        top.grab_set()
+        top.focus_set()
 
     def rebuild(self):
         """Przebudowuje interfejs (zmiana ukladu lub profilu)."""
@@ -1208,9 +1869,11 @@ class App:
         self.entries = {}
         self.root.configure(bg=BG)
         self.apply_icon()
-        self.main.destroy()
+        old_main = self.main
+        old_main.pack_forget()
         self._shown_state = None
         self.build_ui()
+        old_main.destroy()
         self.refresh_cfg()
         self.update_hint()
         self.dark_titlebar()
@@ -1275,18 +1938,19 @@ class App:
             self.update_hint()
             self.schedule_save()
         else:
-            self.hint.configure(text=err, fg=RED)
+            self.hint.configure(text=self.t(err), fg=RED)
 
     def update_hint(self, msg=None, color=None):
         if msg:
             self.hint.configure(text=msg, fg=color or MUTED)
             return
-        key = vk_name(self.trigger_vk)
+        key = vk_name(self.trigger_vk, self.language)
         if self.mode == "toggle":
-            t = f"Naciśnij {key}, aby włączyć / wyłączyć klikanie."
+            text = self.t("Naciśnij {key}, aby włączyć / wyłączyć klikanie.",
+                          key=key)
         else:
-            t = f"Klikanie trwa, dopóki trzymasz {key}."
-        self.hint.configure(text=t, fg=MUTED)
+            text = self.t("Klikanie trwa, dopóki trzymasz {key}.", key=key)
+        self.hint.configure(text=text, fg=MUTED)
 
     def set_burst(self, key):
         self.burst = key
@@ -1295,8 +1959,9 @@ class App:
     def set_button(self, key):
         if BUTTONS[key][2] == self.trigger_vk:
             self.btn_seg.set(self.button, False)
-            self.update_hint("Klawisz startu nie może być tym samym "
-                             "przyciskiem, który klika.", RED)
+            self.update_hint(self.t(
+                "Klawisz startu nie może być tym samym przyciskiem, który klika."),
+                RED)
             return
         self.button = key
         self.update_used()
@@ -1337,6 +2002,19 @@ class App:
 
     def set_failsafe(self, key):
         self.failsafe = key == "on"
+        self.schedule_save()
+
+    def set_language(self, language):
+        if language not in LANGUAGE_CODES or language == self.language:
+            return
+        self.language = language
+        if self.tray is not None:
+            self.tray.labels = {
+                "show": self.t("Pokaż okno"),
+                "toggle": self.t("Start / Stop"),
+                "quit": self.t("Zakończ"),
+            }
+        self.rebuild()
         self.schedule_save()
 
     def set_theme(self, key):
@@ -1447,7 +2125,7 @@ class App:
     # ------------------------------------------------------- profile ---
     def refresh_profile_btn(self):
         self.profile_btn.configure(
-            text=f"{self.profile or 'Bez profilu'}  ▾")
+            text=f"{self.profile or self.t('Bez profilu')}  ▾")
 
     def open_profile_menu(self):
         m = tk.Menu(self.root, tearoff=0, bg=CARD, fg=TEXT,
@@ -1459,12 +2137,15 @@ class App:
                           command=lambda n=name: self.select_profile(n))
         if self.profiles:
             m.add_separator()
-        m.add_command(label="＋  Zapisz bieżące ustawienia jako nowy profil…",
+        m.add_command(label="＋  " + self.t(
+            "Zapisz bieżące ustawienia jako nowy profil…"),
                       command=self.new_profile)
         if self.profile:
-            m.add_command(label=f"Zapisz zmiany w „{self.profile}”",
+            m.add_command(label=self.t(
+                "Zapisz zmiany w „{profile}”", profile=self.profile),
                           command=self.update_profile)
-            m.add_command(label=f"Usuń profil „{self.profile}”",
+            m.add_command(label=self.t(
+                "Usuń profil „{profile}”", profile=self.profile),
                           command=self.delete_profile)
         x = self.profile_btn.winfo_rootx()
         y = self.profile_btn.winfo_rooty() + self.profile_btn.winfo_height()
@@ -1480,7 +2161,7 @@ class App:
         self.profile = name
         self.apply_click(self.profiles[name])
         self.rebuild()
-        self.update_hint(f"Wczytano profil „{name}”.", GREEN)
+        self.update_hint(self.t("Wczytano profil „{name}”.", name=name), GREEN)
         self.schedule_save()
 
     def new_profile(self):
@@ -1490,13 +2171,14 @@ class App:
         self.profiles[name] = self.snapshot()
         self.profile = name
         self.refresh_profile_btn()
-        self.update_hint(f"Zapisano profil „{name}”.", GREEN)
+        self.update_hint(self.t("Zapisano profil „{name}”.", name=name), GREEN)
         self.schedule_save()
 
     def update_profile(self):
         if self.profile in self.profiles:
             self.profiles[self.profile] = self.snapshot()
-            self.update_hint(f"Zaktualizowano profil „{self.profile}”.", GREEN)
+            self.update_hint(self.t(
+                "Zaktualizowano profil „{name}”.", name=self.profile), GREEN)
             self.schedule_save()
 
     def delete_profile(self):
@@ -1505,18 +2187,18 @@ class App:
             del self.profiles[name]
         self.profile = ""
         self.refresh_profile_btn()
-        self.update_hint(f"Usunięto profil „{name}”.")
+        self.update_hint(self.t("Usunięto profil „{name}”.", name=name))
         self.schedule_save()
 
     def ask_name(self):
         S = self.S
         top = tk.Toplevel(self.root)
         top.configure(bg=BG)
-        top.title("Nowy profil")
+        top.title(self.t("Nowy profil"))
         top.resizable(False, False)
         top.transient(self.root)
         result = [None]
-        tk.Label(top, text="Nazwa profilu", bg=BG, fg=TEXT,
+        tk.Label(top, text=self.t("Nazwa profilu"), bg=BG, fg=TEXT,
                  font=(FONT, 10, "bold")).pack(anchor="w", padx=S(20),
                                                pady=(S(18), S(6)))
         var = tk.StringVar()
@@ -1532,10 +2214,10 @@ class App:
 
         btns = tk.Frame(top, bg=BG)
         btns.pack(fill="x", padx=S(20), pady=S(16))
-        FlatButton(btns, "Zapisz", ok, ACCENT, ACCENT_HI, pady=S(7),
+        FlatButton(btns, self.t("Zapisz"), ok, ACCENT, ACCENT_HI, pady=S(7),
                    font=(FONT, 9, "bold")).pack(side="left", expand=True,
                                                 fill="x", padx=(0, S(6)))
-        FlatButton(btns, "Anuluj", top.destroy, FIELD, BORDER, fg=TEXT,
+        FlatButton(btns, self.t("Anuluj"), top.destroy, FIELD, BORDER, fg=TEXT,
                    pady=S(7), font=(FONT, 9, "bold")).pack(
             side="left", expand=True, fill="x")
         e.bind("<Return>", lambda _e: ok())
@@ -1551,9 +2233,11 @@ class App:
     # ---------------------------------- punkt / okno docelowe (3 s) ---
     def refresh_pick_buttons(self):
         x, y = self.point
-        self.point_btn.configure(text=f"X {x} · Y {y}   —   ustaw")
+        self.point_btn.configure(
+            text=self.t("X {x} · Y {y}   —   ustaw", x=x, y=y))
         self.win_btn.configure(
-            text=f"{self.window_proc or 'nie wybrano'}   —   wybierz")
+            text=self.t("{window}   —   wybierz",
+                        window=self.window_proc or self.t("nie wybrano")))
 
     def start_pick(self, kind):
         if self.pick_job is not None:
@@ -1561,11 +2245,11 @@ class App:
         self.stop()
         self.pick_kind = kind
         if kind == "point":
-            self.update_hint("Najedź kursorem na miejsce, w które mam "
-                             "klikać…")
+            self.update_hint(self.t(
+                "Najedź kursorem na miejsce, w które mam klikać…"))
         else:
-            self.update_hint("Przełącz się na okno docelowe (np. grę lub "
-                             "przeglądarkę)…")
+            self.update_hint(self.t(
+                "Przełącz się na okno docelowe (np. grę lub przeglądarkę)…"))
         self.pick_tick(3)
 
     def pick_tick(self, n):
@@ -1574,34 +2258,38 @@ class App:
             self.pick_job = None
             if self.pick_kind == "point":
                 self.point = list(cursor_pos())
-                self.update_hint(f"Zapisano punkt: X {self.point[0]}, "
-                                 f"Y {self.point[1]}.", GREEN)
+                self.update_hint(self.t(
+                    "Zapisano punkt: X {x}, Y {y}.",
+                    x=self.point[0], y=self.point[1]), GREEN)
             else:
                 name = fg_process()
                 if not name or name == own_process():
-                    self.update_hint("Nie wybrano okna – przełącz się na "
-                                     "inny program niż FastClicker.", RED)
+                    self.update_hint(self.t(
+                        "Nie wybrano okna – przełącz się na inny program niż FastClicker."),
+                        RED)
                 else:
                     self.window_proc = name
-                    self.update_hint(f"Wybrano program: {name}.", GREEN)
+                    self.update_hint(
+                        self.t("Wybrano program: {name}.", name=name), GREEN)
             self.refresh_pick_buttons()
             self.schedule_save()
             return
-        btn.configure(text=f"Wybieram za {n}…")
+        btn.configure(text=self.t("Wybieram za {n}…", n=n))
         self.pick_job = self.root.after(1000, lambda: self.pick_tick(n - 1))
 
     # ----------------------------------------------------- makro ---
     def refresh_macro_ui(self):
         if self.recording:
-            self.rec_btn.configure(text="■  Zakończ  (F8)", fg=RED)
+            self.rec_btn.configure(text=self.t("■  Zakończ  (F8)"), fg=RED)
         else:
-            self.rec_btn.configure(text="●  Nagrywaj  (F8)", fg=TEXT)
+            self.rec_btn.configure(text=self.t("●  Nagrywaj  (F8)"), fg=TEXT)
         if self.macro:
             total = sum(st[0] for st in self.macro)
             self.macro_info.configure(
-                text=f"{len(self.macro)} kroków · {total:.1f} s")
+                text=self.t("{steps} kroków · {seconds:.1f} s",
+                            steps=len(self.macro), seconds=total))
         else:
-            self.macro_info.configure(text="brak")
+            self.macro_info.configure(text=self.t("brak"))
 
     def toggle_record(self):
         if self.recording:
@@ -1617,8 +2305,8 @@ class App:
         self.rec_prev = {k: is_down(v[2]) for k, v in BUTTONS.items()}
         self.recording = True
         self.refresh_macro_ui()
-        self.update_hint("● Nagrywam… klikaj w innych oknach. "
-                         "F8 = koniec nagrania.", RED)
+        self.update_hint(self.t(
+            "● Nagrywam… klikaj w innych oknach. F8 = koniec nagrania."), RED)
 
     def stop_record(self):
         self.recording = False
@@ -1629,12 +2317,14 @@ class App:
             self.update_used()
             if hasattr(self, "macro_seg"):
                 self.macro_seg.set("on", False)
-            self.update_hint(f"Zapisano makro: {len(steps)} kroków. "
-                             "Włączone – naciśnij START.", GREEN)
+            self.update_hint(self.t(
+                "Zapisano makro: {steps} kroków. Włączone – naciśnij START.",
+                steps=len(steps)), GREEN)
             self.schedule_save()
         else:
-            self.update_hint("Nie nagrano żadnych kliknięć (kliknięcia w "
-                             "oknie FastClicker są pomijane).", AMBER)
+            self.update_hint(self.t(
+                "Nie nagrano żadnych kliknięć (kliknięcia w oknie FastClicker są pomijane)."),
+                AMBER)
         self.refresh_macro_ui()
 
     def clear_macro(self):
@@ -1646,7 +2336,7 @@ class App:
         self.update_used()
         self.macro_seg.set("off", False)
         self.refresh_macro_ui()
-        self.update_hint("Makro wyczyszczone.")
+        self.update_hint(self.t("Makro wyczyszczone."))
         self.schedule_save()
 
     def in_own_window(self, x, y):
@@ -1679,8 +2369,10 @@ class App:
             return
         self.stop()
         self.capturing = True
-        self.key_btn.configure(text="Naciśnij klawisz…", fg=ACCENT_HI)
-        self.update_hint("Naciśnij klawisz lub przycisk myszy (Esc = anuluj).")
+        self.key_btn.configure(text=self.t("Naciśnij klawisz…"),
+                               fg=ACCENT_HI)
+        self.update_hint(self.t(
+            "Naciśnij klawisz lub przycisk myszy (Esc = anuluj)."))
         threading.Thread(target=self.capture_thread, daemon=True).start()
 
     def capture_thread(self):
@@ -1699,34 +2391,35 @@ class App:
     def finish_capture(self, vk):
         self.capturing = False
         self.key_btn.configure(fg=TEXT)
-        old = vk_name(self.trigger_vk)
+        old = vk_name(self.trigger_vk, self.language)
         if vk is None or vk == 0x1B:
             self.key_btn.configure(text=old)
             self.update_hint()
             return
         if vk == REC_VK:
             self.key_btn.configure(text=old)
-            self.update_hint("F8 jest zarezerwowany do nagrywania makr – "
-                             "wybierz inny klawisz.", RED)
+            self.update_hint(self.t(
+                "F8 jest zarezerwowany do nagrywania makr – wybierz inny klawisz."),
+                RED)
             return
         if vk in self._used:
             self.key_btn.configure(text=old)
-            self.update_hint("Ten przycisk jest używany do klikania – "
-                             "wybierz inny.", RED)
+            self.update_hint(self.t(
+                "Ten przycisk jest używany do klikania – wybierz inny."), RED)
             return
         self.trigger_vk = vk
-        self.key_btn.configure(text=vk_name(vk))
+        self.key_btn.configure(text=vk_name(vk, self.language))
         self.update_hint()
         self.schedule_save()
 
     # --------------------------------------------------- start / stop ---
     def precheck(self):
         if not self.cfg_ok:
-            return "Popraw ustawienia (pola na czerwono)."
+            return self.t("Popraw ustawienia (pola na czerwono).")
         if self.use_macro and not self.macro:
-            return "Makro jest puste – nagraj je (zakładka Makro, F8)."
+            return self.t("Makro jest puste – nagraj je (zakładka Makro, F8).")
         if self.use_window and not self.window_proc:
-            return "Wybierz okno w zakładce „Cel i limity”."
+            return self.t("Wybierz okno w zakładce „Cel i limity”.")
         return None
 
     def start(self):
@@ -1768,7 +2461,7 @@ class App:
             self._shown_state = None
             return
         if self.recording:
-            self.update_hint("Najpierw zakończ nagrywanie (F8).", RED)
+            self.update_hint(self.t("Najpierw zakończ nagrywanie (F8)."), RED)
             return
         err = self.precheck()
         if err:
@@ -1782,7 +2475,8 @@ class App:
             self._shown_state = None
             self.start()
             return
-        self.main_btn.configure(text=f"Start za {n}…  (kliknij, aby anulować)")
+        self.main_btn.configure(text=self.t(
+            "Start za {n}…  (kliknij, aby anulować)", n=n))
         self.countdown_job = self.root.after(
             1000, lambda: self.run_countdown(n - 1))
 
@@ -1902,7 +2596,8 @@ class App:
                     self.run_clicker()
             except Exception as exc:  # nie zabijaj watku
                 self.active.clear()
-                self.events.put(("msg", f"Błąd: {exc}"))
+                self.events.put(("msg", self.t("Błąd: {error}",
+                                               error=exc)))
             self.paused = False
 
     def poller(self):
@@ -1961,12 +2656,17 @@ class App:
     def hide_to_tray(self):
         try:
             if self.tray is None:
-                self.tray = TrayIcon(lambda name: self.events.put(
-                    ("tray", name)))
+                self.tray = TrayIcon(
+                    lambda name: self.events.put(("tray", name)),
+                    labels={
+                        "show": self.t("Pokaż okno"),
+                        "toggle": self.t("Start / Stop"),
+                        "quit": self.t("Zakończ"),
+                    })
             if not self.tray.ok:
                 self.tray_enabled = False
-                self.update_hint("Nie udało się utworzyć ikony w zasobniku.",
-                                 RED)
+                self.update_hint(self.t(
+                    "Nie udało się utworzyć ikony w zasobniku."), RED)
                 return
             self.root.withdraw()
             self.in_tray = True
@@ -2006,16 +2706,23 @@ class App:
         elif kind == "upd_err":
             self.update_failed(val)
         elif kind == "done":
-            msgs = {
-                "limit": f"Osiągnięto limit {self.limit} kliknięć.",
-                "time": f"Upłynął limit czasu ({fmt_time(self.duration)}).",
-                "repeats": f"Makro odtworzone {self.repeats} razy.",
-            }
-            self.notify(msgs.get(val, "Zakończono."), GREEN)
+            if val == "limit":
+                message = self.t("Osiągnięto limit {limit} kliknięć.",
+                                 limit=self.limit)
+            elif val == "time":
+                message = self.t("Upłynął limit czasu ({duration}).",
+                                 duration=fmt_time(self.duration))
+            elif val == "repeats":
+                message = self.t("Makro odtworzone {repeats} razy.",
+                                 repeats=self.repeats)
+            else:
+                message = self.t("Zakończono.")
+            self.notify(message, GREEN)
         elif kind == "msg":
             self.update_hint(val, RED)
         elif kind == "failsafe":
-            self.notify("Awaryjny STOP: kursor w rogu ekranu.", AMBER)
+            self.notify(self.t("Awaryjny STOP: kursor w rogu ekranu."),
+                        AMBER)
         elif kind == "rec_toggle":
             if not self.update_required:
                 self.toggle_record()
@@ -2029,7 +2736,7 @@ class App:
 
     def update_stats(self, act):
         if self.start_time is None:
-            self.stats.configure(text="" if self.compact else "kliknięć")
+            self.stats.configure(text="" if self.compact else self.t("kliknięć"))
             return
         now = time.perf_counter()
         end = now if act else (self.end_time or now)
@@ -2050,7 +2757,8 @@ class App:
         rate = f"{self._last_rate:.1f}".replace(".", ",")
         tail = f"{fmt_time(elapsed)}  ·  {rate}/s"
         self.stats.configure(
-            text=tail if self.compact else f"kliknięć  ·  {tail}")
+            text=tail if self.compact else self.t("kliknięć  ·  {tail}",
+                                                  tail=tail))
 
     def pump(self):
         try:
@@ -2070,20 +2778,20 @@ class App:
         if state != self._shown_state:
             self._shown_state = state
             dot, text, fg = {
-                "rec": (RED, "Nagrywam…", RED),
-                "pause": (AMBER, "Pauza – inne okno", AMBER),
-                "run": (GREEN, "Makro…" if self.use_macro and self.macro
-                        else "Klikam…", GREEN),
-                "idle": (MUTED, "Gotowy", MUTED),
+                "rec": (RED, self.t("Nagrywam…"), RED),
+                "pause": (AMBER, self.t("Pauza – inne okno"), AMBER),
+                "run": (GREEN, self.t("Makro…") if self.use_macro and self.macro
+                        else self.t("Klikam…"), GREEN),
+                "idle": (MUTED, self.t("Gotowy"), MUTED),
             }[state]
             self.dot.itemconfig(self.dot_id, fill=dot)
             self.status.configure(text=text, fg=fg)
             if state in ("run", "pause"):
-                self.main_btn.configure(text="STOP")
+                self.main_btn.configure(text=self.t("STOP"))
                 self.main_btn.recolor(RED, RED_HI)
-                self.root.title("FastClicker • klika")
+                self.root.title(self.t("FastClicker • klika"))
             else:
-                self.main_btn.configure(text="START (po 3 s)")
+                self.main_btn.configure(text=self.t("START (po 3 s)"))
                 self.main_btn.recolor(ACCENT, ACCENT_HI)
                 self.root.title("FastClicker")
         self.counter.configure(text=f"{self.count:,}".replace(",", " "))
@@ -2128,20 +2836,20 @@ class App:
         top = tk.Toplevel(self.root)
         self.update_win = top
         top.configure(bg=BG)
-        top.title("Wymagana aktualizacja")
+        top.title(self.t("Wymagana aktualizacja"))
         top.resizable(False, False)
         top.transient(self.root)
         top.protocol("WM_DELETE_WINDOW", self.on_close)  # X = zamknij program
         box = tk.Frame(top, bg=BG)
         box.pack(fill="both", expand=True, padx=S(22), pady=S(20))
         wrap = W - S(10)
-        tk.Label(box, text="Wymagana aktualizacja", bg=BG, fg=TEXT,
+        tk.Label(box, text=self.t("Wymagana aktualizacja"), bg=BG, fg=TEXT,
                  font=(FONT, 14, "bold")).pack(anchor="w")
         tk.Label(box, bg=BG, fg=MUTED, font=(FONT, 9), justify="left",
                  wraplength=wrap,
-                 text=f"Dostępna jest wersja {info['version']} (Twoja: "
-                      f"{APP_VERSION}). Aby dalej korzystać z FastClickera, "
-                      "zainstaluj aktualizację – to potrwa chwilę."
+                 text=self.t(
+                     "Dostępna jest wersja {version} (Twoja: {current}). Aby dalej korzystać z FastClickera, zainstaluj aktualizację – to potrwa chwilę.",
+                     version=info["version"], current=APP_VERSION)
                  ).pack(anchor="w", pady=(S(6), S(10)))
         if info["notes"]:
             nb = tk.Frame(box, bg=CARD, highlightthickness=1,
@@ -2161,11 +2869,12 @@ class App:
         self.upd_msg.pack(fill="x", pady=(0, S(10)))
         btns = tk.Frame(box, bg=BG)
         btns.pack(fill="x")
-        self.upd_btn = FlatButton(btns, "Aktualizuj teraz", self.start_update,
+        self.upd_btn = FlatButton(btns, self.t("Aktualizuj teraz"),
+                                  self.start_update,
                                   ACCENT, ACCENT_HI, pady=S(8),
                                   font=(FONT, 10, "bold"))
         self.upd_btn.pack(side="left", expand=True, fill="x", padx=(0, S(6)))
-        FlatButton(btns, "Zamknij program", self.on_close, FIELD, BORDER,
+        FlatButton(btns, self.t("Zamknij program"), self.on_close, FIELD, BORDER,
                    fg=TEXT, pady=S(8), font=(FONT, 10, "bold")).pack(
             side="left", expand=True, fill="x")
         top.update_idletasks()
@@ -2189,17 +2898,21 @@ class App:
         if not FROZEN:  # uruchomione ze zrodel - nie ma czego instalowac
             webbrowser.open(info["page"])
             self.upd_msg.configure(
-                text="Uruchomiono ze źródeł – pobierz instalator ze strony "
-                     "wydania.", fg=AMBER)
+                text=self.t(
+                    "Uruchomiono ze źródeł – pobierz instalator ze strony wydania."),
+                fg=AMBER)
             return
         self.update_busy = True
-        self.upd_btn.configure(text="Pobieranie…")
-        self.upd_msg.configure(text="Pobieranie aktualizacji…", fg=MUTED)
+        self.upd_btn.configure(text=self.t("Pobieranie…"))
+        self.upd_msg.configure(text=self.t("Pobieranie aktualizacji…"),
+                               fg=MUTED)
 
         def work():
             try:
-                path = download_installer(info, lambda d, t: self.events.put(
-                    ("upd_prog", (d, t))))
+                path = download_installer(
+                    info,
+                    lambda d, t: self.events.put(("upd_prog", (d, t))),
+                    self.language)
                 self.events.put(("upd_done", path))
             except Exception as e:  # siec, suma kontrolna, dysk
                 self.events.put(("upd_err", str(e) or e.__class__.__name__))
@@ -2212,24 +2925,27 @@ class App:
                 self.upd_bar.coords(self.upd_fill, 0, 0, w * done / total,
                                     self.S(6))
                 self.upd_msg.configure(
-                    text=f"Pobieranie… {done / 1e6:.1f} / {total / 1e6:.1f} MB")
+                    text=(self.t("Pobieranie…") +
+                          f" {done / 1e6:.1f} / {total / 1e6:.1f} MB"))
         except tk.TclError:
             pass
 
     def update_failed(self, reason):
         self.update_busy = False
         try:
-            self.upd_btn.configure(text="Spróbuj ponownie")
+            self.upd_btn.configure(text=self.t("Spróbuj ponownie"))
             self.upd_msg.configure(
-                text=f"Nie udało się zaktualizować ({reason}). Możesz też "
-                     f"pobrać instalator ręcznie: {REPO_URL}/releases/latest",
+                text=self.t(
+                    "Nie udało się zaktualizować ({reason}). Możesz też pobrać instalator ręcznie: {url}",
+                    reason=reason, url=REPO_URL + "/releases/latest"),
                 fg=RED)
         except tk.TclError:
             pass
 
     def run_installer(self, path):
         try:
-            self.upd_msg.configure(text="Uruchamianie instalatora…", fg=MUTED)
+            self.upd_msg.configure(text=self.t("Uruchamianie instalatora…"),
+                                   fg=MUTED)
             if self._mutex:  # instalator nie moze czekac na ten proces
                 kernel32.CloseHandle(self._mutex)
                 self._mutex = None

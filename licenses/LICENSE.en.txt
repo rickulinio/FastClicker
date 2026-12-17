@@ -1,0 +1,38 @@
+FastClicker License Agreement (freeware)
+Version 1.0
+
+Copyright (c) 2026 [AUTHOR'S FULL NAME OR NICKNAME] ("Author"). All rights reserved.
+
+By installing or using FastClicker ("Program"), you accept these terms. If you do not accept them, do not install the Program.
+
+1. LICENSE
+The Author grants you a free, non-exclusive, non-transferable license to install and use the Program on any number of your devices, for personal and business use, indefinitely.
+
+2. DISTRIBUTION
+You may freely share the complete, unmodified Program installer with others, together with this license. Without the Author's written permission, you may not sell the Program, bundle it with paid products, or present it as your own.
+
+3. RESTRICTIONS
+You may not modify the Program, remove its update mechanism, or create derivative works based on it. This does not restrict rights that cannot be excluded by contract under applicable law (including those arising under Article 75 of the Polish Act on Copyright and Related Rights).
+
+4. COMPLIANCE WITH LAW AND TERMS
+The Program automates mouse clicks and macro playback. You are responsible for using it in accordance with applicable laws and the terms of services, games, and applications in which you use it. Many online games and anti-cheat systems prohibit automated clicking; using it may result in an account ban. The Author is not responsible for such consequences. Do not use the Program for cheating, abuse, or activities that infringe third-party rights.
+
+5. UPDATES
+After launch, the Program periodically checks GitHub for a newer version. If one is available, the Program requires you to install it before continuing to use the Program. The Author may end support for older versions. The scope of data processing is described in PRIVACY.md.
+
+6. NO WARRANTY
+To the extent permitted by law, the Program is provided "as is", without warranties of any kind, including fitness for a particular purpose or error-free operation.
+
+7. LIABILITY
+To the extent permitted by law, the Author is not liable for indirect damages, lost profits, or data loss related to use of the Program. This provision does not exclude or limit liability that cannot be excluded or limited under mandatory law (including liability for intentional harm).
+
+8. THIRD-PARTY COMPONENTS
+The Program contains third-party components (including Python and Tcl/Tk) made available under their own licenses; the list is in THIRD_PARTY_NOTICES.txt.
+
+9. TERMINATION
+This license terminates automatically if you breach its terms. You may terminate it at any time by uninstalling the Program.
+
+10. GOVERNING LAW
+This agreement is governed by Polish law. If you are a consumer, this does not deprive you of protection under mandatory laws of the country in which you usually reside.
+
+Contact: [EMAIL ADDRESS] · https://github.com/rickulinio/FastClicker/issues

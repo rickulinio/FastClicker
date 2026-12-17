@@ -1,6 +1,6 @@
 ﻿; Instalator FastClicker (Inno Setup 6.3+)  -  budowa: build.bat
 #ifndef MyAppVersion
-  #define MyAppVersion "4.1.6"
+  #define MyAppVersion "4.1.7"
 #endif
 #define MyAppName "FastClicker"
 #define MyAppExe "FastClicker.exe"
@@ -95,6 +95,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "build\FastClicker.dist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
