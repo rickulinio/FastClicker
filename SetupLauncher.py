@@ -18,7 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 
 
 APP_NAME = "FastClicker"
-SETUP_VERSION = "4.1.4"
+SETUP_VERSION = "4.1.5"
 GITHUB_REPO = "rickulinio/FastClicker"
 LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
@@ -27,10 +27,10 @@ APPDATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")),
                            APP_NAME)
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-BG = "#0e1016"
-CARD = "#161922"
-FIELD = "#1e222d"
-BORDER = "#272c3a"
+BG = "#0b0d13"
+CARD = "#141823"
+FIELD = "#1c2230"
+BORDER = "#292f3e"
 TEXT = "#e8eaf2"
 MUTED = "#8a91a6"
 ACCENT = "#7c5cff"
@@ -320,8 +320,9 @@ def find_installation():
                     if not display_name.lower().startswith(APP_NAME.lower()):
                         continue
                     uninstall = str(registry_value(key, "UninstallString"))
-                    quiet_uninstall = str(registry_value(
-                        key, "QuietUninstallString", uninstall))
+                    quiet_uninstall = str(
+                        registry_value(key, "QuietUninstallString") or
+                        uninstall)
                     install_location = str(registry_value(
                         key, "InstallLocation"))
                     if not install_location:
@@ -345,10 +346,18 @@ def latest_release():
                  "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(request, timeout=12) as response:
         release = json.loads(response.read(2_000_000).decode("utf-8"))
+    if not isinstance(release, dict):
+        raise RuntimeError(LANGUAGES["en"]["missing_release"])
     if release.get("draft") or release.get("prerelease"):
         raise RuntimeError(LANGUAGES["en"]["missing_release"])
     release_version = str(release.get("tag_name", "")).lstrip("vV")
-    asset = next((item for item in release.get("assets", [])
+    if not re.fullmatch(r"\d+\.\d+\.\d+", release_version):
+        raise RuntimeError(LANGUAGES["en"]["missing_release"])
+    assets = release.get("assets")
+    if not isinstance(assets, list):
+        raise RuntimeError(LANGUAGES["en"]["missing_release"])
+    asset = next((item for item in assets
+                  if isinstance(item, dict)
                   if str(item.get("name", "")).lower().startswith(
                       "fastclicker-setup-")
                   and str(item.get("name", "")).lower().endswith(".exe")), None)
@@ -376,10 +385,11 @@ class SetupWindow:
         self.checking = False
         self.check_message = self.text["checking"]
         self.busy = False
+        self.license_available = True
         self.events = queue.Queue()
         self.accept_var = tk.BooleanVar(value=options.accepted_license)
         self.desktop_var = tk.BooleanVar(value=options.desktop_icon)
-        self.launch_var = tk.BooleanVar(value=True)
+        self.launch_var = tk.BooleanVar(value=not options.no_launch)
         default_dir = (
             self.installation["location"] if self.installation
             else os.path.join(os.environ.get("LOCALAPPDATA",
@@ -394,44 +404,59 @@ class SetupWindow:
 
         self.root.title(self.text["title"])
         self.root.configure(bg=BG)
-        self.root.resizable(False, False)
-        self.root.geometry("760x628")
-        self.root.minsize(760, 628)
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        width = min(860, max(620, screen_width - 48))
+        height = min(660, max(520, screen_height - 72))
+        self.root.geometry(
+            f"{width}x{height}+{(screen_width - width) // 2}+"
+            f"{(screen_height - height) // 2}")
+        self.root.minsize(min(720, width), min(560, height))
+        self.root.resizable(True, True)
+        self.root.protocol("WM_DELETE_WINDOW", self._request_close)
         try:
             self.root.iconbitmap(resource_path("fastclicker.ico"))
-        except tk.TclError:
-            pass
+        except tk.TclError as error:
+            messagebox.showerror(self.text["error"], str(error),
+                                 parent=self.root)
 
         self._build()
         self._set_language(self.language)
         self._refresh_state()
         self.root.after(100, self._poll_events)
-        self._check_updates()
         if options.install:
-            self.root.after(500, self._primary_action)
+            self.check_message = self.text["installing"]
+            self.detail_var.set(self.check_message)
+            self.root.after_idle(self._primary_action)
+        else:
+            self._check_updates()
 
     def _build(self):
         self.header = tk.Frame(self.root, bg=BG)
-        self.header.pack(fill="x", padx=24, pady=(18, 12))
+        self.header.pack(fill="x", padx=26, pady=(20, 16))
 
-        logo = tk.Canvas(self.header, width=42, height=42, bg=BG,
-                         highlightthickness=0)
-        logo.create_oval(2, 2, 40, 40, fill=ACCENT, outline=ACCENT)
-        logo.create_polygon(13, 10, 13, 32, 19, 26, 24, 34, 29, 31, 24, 23,
-                            32, 22, fill="#ffffff", outline="")
-        logo.pack(side="left", padx=(0, 12))
+        self.logo_image = tk.PhotoImage(file=resource_path("fastclicker.png"))
+        self.root.iconphoto(True, self.logo_image)
+        tk.Label(self.header, image=self.logo_image, bg=BG).pack(
+            side="left", padx=(0, 14))
 
         title_box = tk.Frame(self.header, bg=BG)
-        title_box.pack(side="left", fill="y")
+        title_box.pack(side="left", fill="y", expand=True)
         self.app_title = tk.Label(title_box, text=APP_NAME, bg=BG, fg=TEXT,
-                                  font=("Segoe UI", 18, "bold"))
+                                  font=("Segoe UI", 20, "bold"))
         self.app_title.pack(anchor="w")
         self.tagline = tk.Label(title_box, bg=BG, fg=MUTED,
                                 font=("Segoe UI", 9))
         self.tagline.pack(anchor="w")
 
+        self.version_badge = tk.Label(
+            self.header, text=f"v{SETUP_VERSION}", bg="#211b35",
+            fg="#c8baff", padx=11, pady=6,
+            font=("Segoe UI", 9, "bold"))
+        self.version_badge.pack(side="right", padx=(10, 0), pady=(2, 0))
+
         self.language_button = tk.Menubutton(
-            self.header, text="", bg=FIELD, fg=TEXT, activebackground=BORDER,
+            self.header, text="", bg=CARD, fg=TEXT, activebackground=BORDER,
             activeforeground=TEXT, relief="flat", padx=12, pady=7,
             cursor="hand2", font=("Segoe UI", 9, "bold"))
         self.language_menu = tk.Menu(
@@ -446,54 +471,82 @@ class SetupWindow:
         self.language_button.pack(side="right", anchor="n")
 
         self.main = tk.Frame(self.root, bg=BG)
-        self.main.pack(fill="both", expand=True, padx=24, pady=(0, 14))
+        self.main.pack(fill="both", expand=True, padx=26, pady=(0, 20))
 
         hero = tk.Frame(self.main, bg=CARD, highlightthickness=1,
                         highlightbackground=BORDER)
         hero.pack(fill="x", pady=(0, 12))
+        tk.Frame(hero, bg=ACCENT, width=4).pack(side="left", fill="y")
         hero_text = tk.Frame(hero, bg=CARD)
         hero_text.pack(fill="x", padx=18, pady=15)
         self.welcome_label = tk.Label(
-            hero_text, bg=CARD, fg=TEXT, font=("Segoe UI", 15, "bold"))
+            hero_text, bg=CARD, fg=TEXT, font=("Segoe UI", 16, "bold"))
         self.welcome_label.pack(anchor="w")
         self.description_label = tk.Label(
-            hero_text, bg=CARD, fg=MUTED, font=("Segoe UI", 9))
+            hero_text, bg=CARD, fg=MUTED, font=("Segoe UI", 9),
+            wraplength=680, justify="left")
         self.description_label.pack(anchor="w", pady=(4, 0))
         status_row = tk.Frame(hero_text, bg=CARD)
-        status_row.pack(fill="x", pady=(12, 0))
+        status_row.pack(fill="x", pady=(13, 0))
+        status_pill = tk.Frame(status_row, bg="#211b35", padx=11, pady=7)
+        status_pill.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.status_dot = tk.Label(
+            status_pill, text="●", bg="#211b35", fg=ACCENT_HI,
+            font=("Segoe UI", 9))
+        self.status_dot.pack(side="left", padx=(0, 8))
         self.status_label = tk.Label(
-            status_row, bg=CARD, fg="#c4b5fd", font=("Segoe UI", 9, "bold"))
-        self.status_label.pack(side="left")
+            status_pill, bg="#211b35", fg="#c4b5fd",
+            font=("Segoe UI", 9, "bold"), wraplength=540, justify="left",
+            anchor="w")
+        self.status_label.pack(side="left", fill="x", expand=True)
         self.check_button = self._button(
             status_row, "check", self._check_updates, secondary=True)
         self.check_button.pack(side="right")
 
+        content = tk.Frame(self.main, bg=BG)
+        content.pack(fill="both", expand=True, pady=(0, 12))
+
+        install_card = tk.Frame(content, bg=CARD, highlightthickness=1,
+                                highlightbackground=BORDER)
+        install_card.pack(side="left", fill="both", expand=True,
+                          padx=(0, 7))
+        install_content = tk.Frame(install_card, bg=CARD)
+        install_content.pack(fill="both", expand=True, padx=17, pady=17)
         self.path_label = tk.Label(
-            self.main, bg=BG, fg=TEXT, font=("Segoe UI", 9, "bold"))
-        self.path_label.pack(anchor="w", pady=(2, 6))
-        path_row = tk.Frame(self.main, bg=BG)
+            install_content, bg=CARD, fg=TEXT,
+            font=("Segoe UI", 10, "bold"))
+        self.path_label.pack(anchor="w", pady=(0, 9))
+        path_row = tk.Frame(install_content, bg=CARD)
         path_row.pack(fill="x")
         self.path_entry = tk.Entry(
             path_row, textvariable=self.directory_var, bg=FIELD, fg=TEXT,
             insertbackground=TEXT, relief="flat", bd=0, font=("Segoe UI", 10),
             highlightthickness=1, highlightbackground=BORDER,
             highlightcolor=ACCENT)
-        self.path_entry.pack(side="left", fill="x", expand=True, ipady=8)
+        self.path_entry.pack(side="left", fill="x", expand=True, ipady=9)
         self.browse_button = self._button(
             path_row, "browse", self._browse, secondary=True)
         self.browse_button.pack(side="left", padx=(8, 0))
-
-        options_row = tk.Frame(self.main, bg=BG)
-        options_row.pack(fill="x", pady=(10, 8))
-        self.desktop_check = self._checkbutton(options_row, self.desktop_var)
+        tk.Frame(install_content, bg=BORDER, height=1).pack(
+            fill="x", pady=(18, 16))
+        self.desktop_check = self._checkbutton(
+            install_content, self.desktop_var, background=CARD)
         self.desktop_check.pack(anchor="w")
-        self.launch_check = self._checkbutton(options_row, self.launch_var)
-        self.launch_check.pack(anchor="w", pady=(3, 0))
+        self.launch_check = self._checkbutton(
+            install_content, self.launch_var, background=CARD)
+        self.launch_check.pack(anchor="w", pady=(8, 0))
 
+        license_card = tk.Frame(content, bg=CARD, highlightthickness=1,
+                                highlightbackground=BORDER)
+        license_card.pack(side="left", fill="both", expand=True,
+                          padx=(7, 0))
+        license_body = tk.Frame(license_card, bg=CARD)
+        license_body.pack(fill="both", expand=True, padx=17, pady=17)
         self.license_label = tk.Label(
-            self.main, bg=BG, fg=TEXT, font=("Segoe UI", 9, "bold"))
-        self.license_label.pack(anchor="w", pady=(4, 6))
-        license_frame = tk.Frame(self.main, bg=FIELD,
+            license_body, bg=CARD, fg=TEXT,
+            font=("Segoe UI", 10, "bold"))
+        self.license_label.pack(anchor="w", pady=(0, 9))
+        license_frame = tk.Frame(license_body, bg=FIELD,
                                  highlightthickness=1,
                                  highlightbackground=BORDER)
         license_frame.pack(fill="both", expand=True)
@@ -508,23 +561,25 @@ class SetupWindow:
         scrollbar.pack(side="right", fill="y")
         try:
             with open(resource_path("LICENSE.txt"), encoding="utf-8") as f:
-                license_content = f.read()
+                license_text_content = f.read()
         except OSError as error:
-            license_content = self.text["license_unavailable"]
+            self.license_available = False
+            license_text_content = self.text["license_unavailable"]
             messagebox.showerror(self.text["error"], str(error), parent=self.root)
         self.license_text.configure(state="normal")
-        self.license_text.insert("1.0", license_content)
+        self.license_text.insert("1.0", license_text_content)
         self.license_text.configure(state="disabled")
 
         self.accept_check = self._checkbutton(
-            self.main, self.accept_var, self._refresh_state)
-        self.accept_check.pack(anchor="w", pady=(8, 0))
+            license_body, self.accept_var, self._refresh_state,
+            background=CARD)
+        self.accept_check.pack(anchor="w", pady=(12, 0))
 
         progress_row = tk.Frame(self.main, bg=BG)
-        progress_row.pack(fill="x", pady=(8, 2))
+        progress_row.pack(fill="x", pady=(0, 8))
         self.detail_label = tk.Label(
             progress_row, textvariable=self.detail_var, bg=BG, fg=MUTED,
-            font=("Segoe UI", 8))
+            font=("Segoe UI", 9))
         self.detail_label.pack(side="left")
         self.progress_style = ttk.Style(self.root)
         self.progress_style.theme_use("clam")
@@ -535,22 +590,23 @@ class SetupWindow:
         self.progress = ttk.Progressbar(
             progress_row, mode="indeterminate", length=150,
             style="FastClicker.Horizontal.TProgressbar")
-        self.progress.pack(side="right")
+        self.progress.pack_forget()
 
         footer = tk.Frame(self.main, bg=BG)
-        footer.pack(fill="x", pady=(8, 0))
+        footer.pack(fill="x")
         self.uninstall_button = self._button(
             footer, "uninstall", self._uninstall, danger=True)
-        self.uninstall_button.pack(side="left")
+        if self.installation:
+            self.uninstall_button.pack(side="left")
         self.close_button = self._button(
-            footer, "close", self.root.destroy, secondary=True)
+            footer, "close", self._request_close, secondary=True)
         self.close_button.pack(side="right")
         self.primary_button = self._button(
             footer, "install", self._primary_action, primary=True)
         self.primary_button.pack(side="right", padx=(0, 8))
 
         self.accept_var.trace_add("write", lambda *_: self._refresh_state())
-        self.root.bind("<Escape>", lambda _event: self.root.destroy())
+        self.root.bind("<Escape>", lambda _event: self._request_close())
 
     def _button(self, parent, key, command, primary=False, secondary=False,
                 danger=False):
@@ -568,10 +624,11 @@ class SetupWindow:
         button._text_key = key
         return button
 
-    def _checkbutton(self, parent, variable, command=None):
+    def _checkbutton(self, parent, variable, command=None, background=BG):
         return tk.Checkbutton(
-            parent, text="", variable=variable, command=command, bg=BG,
-            fg=MUTED, activebackground=BG, activeforeground=TEXT,
+            parent, text="", variable=variable, command=command,
+            bg=background, fg=MUTED, activebackground=background,
+            activeforeground=TEXT,
             selectcolor=FIELD, relief="flat", bd=0, highlightthickness=0,
             font=("Segoe UI", 9), cursor="hand2")
 
@@ -616,23 +673,57 @@ class SetupWindow:
         else:
             self.status_var.set(self.text["not_installed"])
             action = "install"
+        status_color = ("#f0bd62" if action == "update" else
+                        "#72d6a0" if action == "open" and self.latest else
+                        "#b5a2ff")
+        self.status_dot.configure(fg=status_color)
         self.status_label.configure(text=self.status_var.get())
+        self.status_label.configure(fg=status_color)
         self.primary_button.configure(text=self.text[action])
         self.primary_button._action = action
-        self.uninstall_button.configure(
-            state="normal" if self.installation and not self.busy else "disabled")
+        if self.installation:
+            if not self.uninstall_button.winfo_manager():
+                self.uninstall_button.pack(side="left")
+            self.uninstall_button.configure(
+                state="disabled" if self.busy else "normal")
+        else:
+            self.uninstall_button.pack_forget()
         can_install = action in ("install", "update")
-        enabled = (not self.busy and
-                   (not can_install or self.accept_var.get()))
+        enabled = (
+            not self.busy
+            and not (self.checking and can_install)
+            and (not can_install or
+                 (self.accept_var.get() and self.license_available)))
         self.primary_button.configure(
             state="normal" if enabled else "disabled")
         self.check_button.configure(state="disabled" if self.checking or self.busy
                                     else "normal")
+        self.language_button.configure(
+            state="disabled" if self.busy else "normal")
+        self.close_button.configure(
+            state="disabled" if self.busy else "normal")
         self.browse_button.configure(state="disabled" if self.busy else "normal")
         self.path_entry.configure(state="disabled" if self.busy else "normal")
         self.desktop_check.configure(state="disabled" if self.busy else "normal")
         self.launch_check.configure(state="disabled" if self.busy else "normal")
-        self.accept_check.configure(state="disabled" if self.busy else "normal")
+        self.accept_check.configure(
+            state="disabled" if self.busy or not self.license_available
+            else "normal")
+
+    def _set_busy(self, busy):
+        self.busy = busy
+        if busy:
+            self.progress.pack(side="right", fill="x", expand=True,
+                               padx=(12, 0))
+            self.progress.start(12)
+        else:
+            self.progress.stop()
+            self.progress.pack_forget()
+        self._refresh_state()
+
+    def _request_close(self):
+        if not self.busy:
+            self.root.destroy()
 
     def _refresh_status_detail(self):
         self.detail_var.set(self.check_message)
@@ -680,15 +771,9 @@ class SetupWindow:
                 elif event == "status":
                     self.detail_var.set(value)
                 elif event == "busy":
-                    self.busy = value
-                    if value:
-                        self.progress.start(12)
-                    else:
-                        self.progress.stop()
-                    self._refresh_state()
+                    self._set_busy(value)
                 elif event == "installed":
-                    self.busy = False
-                    self.progress.stop()
+                    self._set_busy(False)
                     self.installation = find_installation()
                     self.check_message = self.text["install_done"]
                     self.detail_var.set(self.check_message)
@@ -696,8 +781,7 @@ class SetupWindow:
                     if self.launch_var.get() and self.installation:
                         self._launch_app()
                 elif event == "uninstalled":
-                    self.busy = False
-                    self.progress.stop()
+                    self._set_busy(False)
                     self.installation = find_installation()
                     self.check_message = self.text["uninstall_done"]
                     self.detail_var.set(self.check_message)
@@ -705,8 +789,7 @@ class SetupWindow:
                 elif event == "relaunch":
                     self.root.destroy()
                 elif event == "error":
-                    self.busy = False
-                    self.progress.stop()
+                    self._set_busy(False)
                     self.detail_var.set(value)
                     self._refresh_state()
                     messagebox.showerror(self.text["error"], value,
@@ -717,7 +800,7 @@ class SetupWindow:
             self.root.after(100, self._poll_events)
 
     def _primary_action(self):
-        if self.busy:
+        if self.busy or self.checking:
             return
         action = getattr(self.primary_button, "_action", "install")
         if action == "open":
@@ -735,15 +818,15 @@ class SetupWindow:
                 parent=self.root)
             return
         target = os.path.abspath(target)
-        self.busy = True
+        self._set_busy(True)
         self.detail_var.set(self.text["installing"])
-        self._refresh_state()
         threading.Thread(
             target=self._install_worker,
-            args=(target, self.language, self.desktop_var.get()),
+            args=(target, self.language, self.desktop_var.get(),
+                  self.launch_var.get()),
             daemon=True).start()
 
-    def _install_worker(self, target, language, desktop_icon):
+    def _install_worker(self, target, language, desktop_icon, launch_after):
         try:
             if self.latest and version_tuple(self.latest["version"]) > version_tuple(SETUP_VERSION):
                 self.events.put(("status", self.text["downloading"]))
@@ -752,6 +835,8 @@ class SetupWindow:
                         "--language", language, "--directory", target]
                 if desktop_icon:
                     args.append("--desktop-icon")
+                if not launch_after:
+                    args.append("--no-launch")
                 subprocess.Popen(args, creationflags=CREATE_NO_WINDOW)
                 self.events.put(("relaunch", None))
                 return
@@ -797,21 +882,26 @@ class SetupWindow:
             headers={"User-Agent": f"FastClicker-Setup/{SETUP_VERSION}"})
         hasher = hashlib.sha256()
         downloaded = 0
-        with urllib.request.urlopen(request, timeout=30) as response:
-            total = int(response.headers.get("Content-Length")
-                         or release["size"] or 0)
-            if total > 300_000_000:
-                raise RuntimeError(self.text["size_error"])
-            with open(target, "wb") as output:
-                while True:
-                    chunk = response.read(65536)
-                    if not chunk:
-                        break
-                    downloaded += len(chunk)
-                    if downloaded > 300_000_000:
-                        raise RuntimeError(self.text["size_error"])
-                    output.write(chunk)
-                    hasher.update(chunk)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                total = int(response.headers.get("Content-Length")
+                             or release["size"] or 0)
+                if total > 300_000_000:
+                    raise RuntimeError(self.text["size_error"])
+                with open(target, "wb") as output:
+                    while True:
+                        chunk = response.read(65536)
+                        if not chunk:
+                            break
+                        downloaded += len(chunk)
+                        if downloaded > 300_000_000:
+                            raise RuntimeError(self.text["size_error"])
+                        output.write(chunk)
+                        hasher.update(chunk)
+        except (OSError, RuntimeError):
+            if os.path.exists(target):
+                os.remove(target)
+            raise
         if hasher.hexdigest() != digest[7:]:
             os.remove(target)
             raise RuntimeError(self.text["invalid_digest"])
@@ -827,9 +917,8 @@ class SetupWindow:
         delete_settings = messagebox.askyesno(
             self.text["uninstall"], self.text["delete_settings"],
             parent=self.root)
-        self.busy = True
+        self._set_busy(True)
         self.detail_var.set(self.text["removing"])
-        self._refresh_state()
         threading.Thread(
             target=self._uninstall_worker, args=(delete_settings,),
             daemon=True).start()
@@ -875,6 +964,7 @@ def parse_args():
     parser.add_argument("--language", default="en")
     parser.add_argument("--directory", default="")
     parser.add_argument("--desktop-icon", action="store_true")
+    parser.add_argument("--no-launch", action="store_true")
     return parser.parse_args()
 
 

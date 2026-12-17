@@ -1,6 +1,6 @@
 ﻿; Instalator FastClicker (Inno Setup 6.3+)  -  budowa: build.bat
 #ifndef MyAppVersion
-  #define MyAppVersion "4.1.4"
+  #define MyAppVersion "4.1.5"
 #endif
 #define MyAppName "FastClicker"
 #define MyAppExe "FastClicker.exe"
@@ -106,8 +106,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: deskto
 [Run]
 ; zwykla instalacja: pole "Uruchom program"
 Filename: "{app}\{#MyAppExe}"; Description: "Uruchom {#MyAppName}"; Flags: nowait postinstall skipifsilent
-; aktualizacja (cicha): program startuje sam po zakonczeniu
-Filename: "{app}\{#MyAppExe}"; Flags: nowait; Check: WizardSilent
+; w trybie cichym aplikację uruchamia własny launcher po zakończeniu instalacji
 
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
