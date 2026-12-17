@@ -1,6 +1,6 @@
 ﻿; Instalator FastClicker (Inno Setup 6.3+)  -  budowa: build.bat
 #ifndef MyAppVersion
-  #define MyAppVersion "4.1.5"
+  #define MyAppVersion "4.1.6"
 #endif
 #define MyAppName "FastClicker"
 #define MyAppExe "FastClicker.exe"

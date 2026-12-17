@@ -216,7 +216,7 @@ def valid_trigger(vk):
 
 
 # ------------------------------------------------------------ Aktualizacje ---
-APP_VERSION = "4.1.5"  # build.bat / GitHub Actions podmieniaja to wg tagu
+APP_VERSION = "4.1.6"  # build.bat / GitHub Actions podmieniaja to wg tagu
 GITHUB_REPO = "rickulinio/FastClicker"
 REPO_URL = f"https://github.com/{GITHUB_REPO}"
 API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

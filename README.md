@@ -15,17 +15,18 @@ Nie klikaj **Code → Download ZIP** ani plików **Source code** — to kod proj
 
 ## Wydanie nowej wersji
 ```
-git tag v4.1.5
-git push origin v4.1.5
+git tag v4.1.6
+git push origin v4.1.6
 ```
 GitHub Actions (`.github/workflows/release.yml`) zbuduje instalator i opublikuje go jako jedyny załącznik wydania. GitHub udostępnia jego SHA-256. Przy następnym uruchomieniu **każda starsza wersja** pokaże okno „Wymagana aktualizacja”: pobierze instalator, sprawdzi sumę kontrolną, zainstaluje po cichu i sama się uruchomi.
 
 Instalator ma własne okno w stylu FastClicker, automatycznie sprawdza aktualizacje i pokazuje opcję odinstalowania, jeśli program jest już obecny. Obsługuje angielski, polski, francuski, hiszpański oraz rosyjski; domyślnym językiem jest angielski.
+Ikona okna instalatora jest pobierana z pliku ICO w GitHub dla danej wersji; przy braku połączenia pozostaje wbudowana ikona PNG.
 
 Lokalne budowanie wymaga Python 3.10+ i Inno Setup 6. Nuitka doinstaluje się automatycznie.
 Jeśli potrzebujesz tylko zainstalować aplikację, pobierz plik `.exe` z sekcji Assets wydania — nie uruchamiaj `build.bat`.
 
-Lokalnie: `build.bat 4.1.5` → `dist\FastClicker-Setup-4.1.5.exe`. Skrót „Odinstaluj FastClicker” jest dostępny w menu Start, a także w ustawieniach Windows w sekcji aplikacji.
+Lokalnie: `build.bat 4.1.6` → `dist\FastClicker-Setup-4.1.6.exe`. Skrót „Odinstaluj FastClicker” jest dostępny w menu Start, a także w ustawieniach Windows w sekcji aplikacji.
 
 ## Jak to działa
 - Program pyta `api.github.com/repos/<repo>/releases/latest`, porównuje numer z `APP_VERSION`.

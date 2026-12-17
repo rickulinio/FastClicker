@@ -18,10 +18,13 @@ from tkinter import filedialog, messagebox, ttk
 
 
 APP_NAME = "FastClicker"
-SETUP_VERSION = "4.1.5"
+SETUP_VERSION = "4.1.6"
 GITHUB_REPO = "rickulinio/FastClicker"
 LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
+ICON_URL = (
+    f"https://raw.githubusercontent.com/{GITHUB_REPO}/"
+    f"v{SETUP_VERSION}/assets/fastclicker.ico")
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 APPDATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")),
                            APP_NAME)
@@ -283,11 +286,52 @@ def version_tuple(value):
 
 def resource_path(name):
     compiled = globals().get("__compiled__")
-    if compiled is not None:
-        containing_dir = getattr(compiled, "containing_dir", None)
-        if containing_dir:
-            return os.path.join(containing_dir, name)
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+    module_dir = os.path.dirname(os.path.abspath(__file__))
+    containing_dir = (getattr(compiled, "containing_dir", None)
+                      if compiled is not None else None)
+    directories = ([module_dir, containing_dir] if
+                   getattr(compiled, "onefile", False) else
+                   [containing_dir, module_dir])
+    for directory in directories:
+        if directory:
+            path = os.path.join(directory, name)
+            if os.path.isfile(path):
+                return path
+    return os.path.join(module_dir, name)
+
+
+def download_github_icon():
+    cache_dir = os.path.join(tempfile.gettempdir(), "FastClickerSetup")
+    target = os.path.join(cache_dir, f"fastclicker-{SETUP_VERSION}.ico")
+    if os.path.isfile(target):
+        try:
+            with open(target, "rb") as cached:
+                header = cached.read(4)
+                cached.seek(0, os.SEEK_END)
+                if header == b"\x00\x00\x01\x00" and cached.tell() <= 1_000_000:
+                    return target
+        except OSError:
+            pass
+
+    request = urllib.request.Request(
+        ICON_URL, headers={"User-Agent": f"FastClicker-Setup/{SETUP_VERSION}"})
+    with urllib.request.urlopen(request, timeout=8) as response:
+        data = response.read(1_000_001)
+    if len(data) > 1_000_000 or not data.startswith(b"\x00\x00\x01\x00"):
+        raise ValueError("GitHub returned an invalid installer icon.")
+
+    os.makedirs(cache_dir, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(
+        prefix="fastclicker-", suffix=".ico", dir=cache_dir)
+    try:
+        with os.fdopen(descriptor, "wb") as icon_file:
+            icon_file.write(data)
+        os.replace(temporary, target)
+    except OSError:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise
+    return target
 
 
 def registry_value(key, name, default=""):
@@ -414,16 +458,12 @@ class SetupWindow:
         self.root.minsize(min(720, width), min(560, height))
         self.root.resizable(True, True)
         self.root.protocol("WM_DELETE_WINDOW", self._request_close)
-        try:
-            self.root.iconbitmap(resource_path("fastclicker.ico"))
-        except tk.TclError as error:
-            messagebox.showerror(self.text["error"], str(error),
-                                 parent=self.root)
 
         self._build()
         self._set_language(self.language)
         self._refresh_state()
         self.root.after(100, self._poll_events)
+        self._load_github_icon()
         if options.install:
             self.check_message = self.text["installing"]
             self.detail_var.set(self.check_message)
@@ -725,6 +765,15 @@ class SetupWindow:
         if not self.busy:
             self.root.destroy()
 
+    def _load_github_icon(self):
+        def worker():
+            try:
+                icon_path = download_github_icon()
+            except (OSError, ValueError, RuntimeError):
+                return
+            self.events.put(("github_icon", icon_path))
+        threading.Thread(target=worker, daemon=True).start()
+
     def _refresh_status_detail(self):
         self.detail_var.set(self.check_message)
 
@@ -770,6 +819,11 @@ class SetupWindow:
                     self._refresh_status_detail()
                 elif event == "status":
                     self.detail_var.set(value)
+                elif event == "github_icon":
+                    try:
+                        self.root.iconbitmap(value)
+                    except tk.TclError:
+                        self.root.iconphoto(True, self.logo_image)
                 elif event == "busy":
                     self._set_busy(value)
                 elif event == "installed":

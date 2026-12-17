@@ -1,10 +1,10 @@
 @echo off
 setlocal
-rem Uzycie:  build.bat 4.1.5
+rem Uzycie:  build.bat 4.1.6
 rem Wymaga: Python 3.10+ i Inno Setup 6 (https://jrsoftware.org/isinfo.php).
 rem         Nuitka instaluje sie automatycznie; ikona aplikacji jest w assets.
 set VER=%~1
-if "%VER%"=="" set VER=4.1.5
+if "%VER%"=="" set VER=4.1.6
 set PUBLISHER=rickulinio
 
 where py >nul 2>&1 && (set PY=py) || (set PY=python)
