@@ -26,13 +26,16 @@ jobs:
       - run: pip install nuitka ordered-set zstandard
       - run: choco install innosetup -y --no-progress
       - name: Przygotowanie certyfikatu podpisu
-        if: ${{ secrets.CODE_SIGN_PFX_BASE64 != '' && secrets.CODE_SIGN_PASSWORD != '' }}
         shell: pwsh
+        env:
+          CODE_SIGN_PFX_BASE64: ${{ secrets.CODE_SIGN_PFX_BASE64 }}
         run: |
-          [IO.File]::WriteAllBytes(
-            "${{ github.workspace }}\code-signing.pfx",
-            [Convert]::FromBase64String("${{ secrets.CODE_SIGN_PFX_BASE64 }}")
-          )
+          if (-not [string]::IsNullOrWhiteSpace($env:CODE_SIGN_PFX_BASE64)) {
+            [IO.File]::WriteAllBytes(
+              "${{ github.workspace }}\code-signing.pfx",
+              [Convert]::FromBase64String($env:CODE_SIGN_PFX_BASE64)
+            )
+          }
       - name: Budowa instalatora
         shell: cmd
         run: build.bat %VERSION%
