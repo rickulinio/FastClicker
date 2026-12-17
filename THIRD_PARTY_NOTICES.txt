@@ -1,0 +1,19 @@
+﻿FastClicker – składniki osób trzecich
+=====================================
+
+Program jest skompilowany i dołączony do środowiska uruchomieniowego, które zawiera:
+
+1. Python (https://www.python.org)
+   Licencja: Python Software Foundation License 2.0
+   Copyright (c) 2001-2026 Python Software Foundation. All rights reserved.
+   Pełny tekst: https://docs.python.org/3/license.html
+
+2. Tcl/Tk (https://www.tcl.tk)
+   Licencja: Tcl/Tk License (typu BSD)
+   Copyright (c) Regents of the University of California, Sun Microsystems, Inc., Scriptics Corporation, ActiveState Corporation i inni.
+   Pełny tekst: https://www.tcl.tk/software/tcltk/license.html
+
+3. Microsoft Visual C++ Runtime / Universal CRT
+   Dystrybuowane na warunkach redystrybucji Microsoft (o ile dołączone do paczki).
+
+[PRZED WYDANIEM: wklej tu pełne teksty licencji 1 i 2 – patrz README.md, sekcja „Legalność”.]

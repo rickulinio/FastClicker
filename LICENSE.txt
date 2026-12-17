@@ -1,0 +1,38 @@
+﻿FastClicker – Umowa licencyjna (freeware)
+Wersja 1.0
+
+Copyright (c) 2026 [IMIĘ I NAZWISKO LUB NICK] („Autor”). Wszelkie prawa zastrzeżone.
+
+Instalując lub używając programu FastClicker („Program”) akceptujesz poniższe warunki. Jeśli ich nie akceptujesz, nie instaluj Programu.
+
+1. LICENCJA
+Autor udziela Ci nieodpłatnej, niewyłącznej, nieprzenoszalnej licencji na instalowanie i używanie Programu na dowolnej liczbie Twoich urządzeń, do użytku prywatnego i służbowego, bezterminowo.
+
+2. ROZPOWSZECHNIANIE
+Możesz nieodpłatnie udostępniać innym osobom niezmieniony instalator Programu w całości, razem z niniejszą licencją. Bez pisemnej zgody Autora nie wolno: sprzedawać Programu, dołączać go do produktów płatnych, ani przedstawiać go jako własnego.
+
+3. OGRANICZENIA
+Nie wolno modyfikować Programu, usuwać z niego mechanizmu aktualizacji ani tworzyć na jego podstawie dzieł zależnych. Nie ogranicza to uprawnień, których zgodnie z prawem nie można wyłączyć umową (w tym wynikających z art. 75 ustawy o prawie autorskim i prawach pokrewnych).
+
+4. ZGODNOŚĆ Z PRAWEM I REGULAMINAMI
+Program automatyzuje klikanie myszą i odtwarzanie makr. Odpowiadasz za to, aby używać go zgodnie z prawem oraz z regulaminami usług, gier i aplikacji, w których go stosujesz. Wiele gier online i systemów anty-cheat zabrania automatycznego klikania; jego użycie może skutkować zablokowaniem konta. Autor nie ponosi odpowiedzialności za takie konsekwencje. Nie używaj Programu do oszukiwania, nadużyć ani działań naruszających prawa osób trzecich.
+
+5. AKTUALIZACJE
+Po uruchomieniu Program okresowo sprawdza w serwisie GitHub, czy dostępna jest nowsza wersja. Gdy jest, Program wymaga jej zainstalowania, aby dalej działać. Autor może zakończyć wsparcie dla starszych wersji. Zakres przetwarzanych danych opisuje plik PRIVACY.md.
+
+6. BRAK GWARANCJI
+W granicach dozwolonych prawem Program jest dostarczany „tak, jak jest”, bez gwarancji jakiegokolwiek rodzaju, w tym przydatności do określonego celu i bezbłędnego działania.
+
+7. ODPOWIEDZIALNOŚĆ
+W granicach dozwolonych prawem Autor nie odpowiada za szkody pośrednie, utracone korzyści ani utratę danych związane z używaniem Programu. Postanowienie to nie wyłącza ani nie ogranicza odpowiedzialności, której zgodnie z bezwzględnie obowiązującymi przepisami nie można wyłączyć lub ograniczyć (m.in. za szkodę wyrządzoną umyślnie).
+
+8. SKŁADNIKI ZEWNĘTRZNE
+Program zawiera składniki osób trzecich (m.in. Python i Tcl/Tk) udostępniane na własnych licencjach; wykaz znajduje się w pliku THIRD_PARTY_NOTICES.txt.
+
+9. WYGAŚNIĘCIE
+Licencja wygasa automatycznie w razie naruszenia jej warunków. Możesz ją zakończyć w każdej chwili, odinstalowując Program.
+
+10. PRAWO WŁAŚCIWE
+Umowa podlega prawu polskiemu. Jeśli jesteś konsumentem, nie pozbawia Cię to ochrony wynikającej z bezwzględnie obowiązujących przepisów prawa państwa Twojego zwykłego pobytu.
+
+Kontakt: [ADRES E-MAIL] · https://github.com/TWOJ_LOGIN/FastClicker/issues

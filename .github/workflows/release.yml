@@ -1,0 +1,40 @@
+name: Release
+
+# Wydanie = wypchniecie tagu:   git tag v4.1.1 && git push origin v4.1.1
+# Workflow buduje instalator, liczy SHA-256 i publikuje GitHub Release.
+# Od tej chwili wszystkie starsze wersje beda wymagaly aktualizacji.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Numer wersji z tagu
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart("v")
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - run: pip install nuitka ordered-set zstandard
+      - run: choco install innosetup -y --no-progress
+      - name: Budowa instalatora
+        shell: cmd
+        run: build.bat %VERSION%
+      - name: Publikacja wydania
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/FastClicker-Setup-*.exe
+            dist/FastClicker-Setup-*.exe.sha256
+          generate_release_notes: true
+          # Zrodla prywatne, a wydania publiczne w OSOBNYM repo? Odkomentuj:
+          # repository: TWOJ_LOGIN/FastClicker-releases
+          # token: ${{ secrets.RELEASES_PAT }}
