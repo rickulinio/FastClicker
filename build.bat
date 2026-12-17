@@ -1,10 +1,10 @@
 @echo off
 setlocal
-rem Uzycie:  build.bat 4.1.0
+rem Uzycie:  build.bat 4.1.3
 rem Wymaga: Python 3.10+ i Inno Setup 6 (https://jrsoftware.org/isinfo.php).
-rem         Nuitka instaluje sie automatycznie; ikona.ico jest opcjonalna.
+rem         Nuitka instaluje sie automatycznie; ikona aplikacji jest w assets.
 set VER=%~1
-if "%VER%"=="" set VER=4.1.0
+if "%VER%"=="" set VER=4.1.3
 set PUBLISHER=rickulinio
 
 where py >nul 2>&1 && (set PY=py) || (set PY=python)
@@ -38,10 +38,9 @@ if errorlevel 1 (
   echo Brak Nuitka. Instaluje wymagane pakiety...
   %PY% -m pip install nuitka ordered-set zstandard || goto :err
 )
-set ICON_ARG=
-if exist ikona.ico set "ICON_ARG=--windows-icon-from-ico=ikona.ico"
 %PY% -m nuitka --standalone --assume-yes-for-downloads ^
-  --enable-plugin=tk-inter --windows-console-mode=disable %ICON_ARG% ^
+  --enable-plugin=tk-inter --windows-console-mode=disable ^
+  --windows-icon-from-ico=assets\fastclicker.ico ^
   --output-dir=build ^
   --output-filename=FastClicker.exe ^
   --company-name="%PUBLISHER%" --product-name=FastClicker ^

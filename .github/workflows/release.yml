@@ -1,7 +1,7 @@
 name: Release
 
 # Wydanie = wypchniecie tagu:   git tag v4.1.1 && git push origin v4.1.1
-# Workflow buduje instalator, liczy SHA-256 i publikuje GitHub Release.
+# Workflow buduje instalator i publikuje go jako jedyny zalacznik wydania.
 # Od tej chwili wszystkie starsze wersje beda wymagaly aktualizacji.
 on:
   push:
